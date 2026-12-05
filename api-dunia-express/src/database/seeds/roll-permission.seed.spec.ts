@@ -89,4 +89,3 @@ describe('roll-permission.seed', () => {
     expect(mockDb.insert).toHaveBeenCalled();
   });
 });
-

@@ -28,11 +28,7 @@ import { Action } from '../casl/ability.factory.js';
 import { CentralizedExceptionFilter } from '../common/filters/http-exception.filter.js';
 import { ResponseTransformInterceptor } from '../common/interceptors/response-transform.interceptor.js';
 import { BrandsService } from './brands.service.js';
-import {
-  CreateBrandDto,
-  UpdateBrandDto,
-  QueryBrandDto,
-} from './dto/index.js';
+import { CreateBrandDto, UpdateBrandDto, QueryBrandDto } from './dto/index.js';
 
 @ApiTags('Brands')
 @Controller(['api/brands', 'brands'])

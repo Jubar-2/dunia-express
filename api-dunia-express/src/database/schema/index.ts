@@ -17,4 +17,6 @@ export * from './collections.schema.js';
 export * from './collection-products.schema.js';
 export * from './collection-rules.schema.js';
 export * from './conditions.schema.js';
+export * from './conditions-attributes.schema.js';
+export * from './conditions-operator.schema.js';
 export * from './collection-rule-references.schema.js';

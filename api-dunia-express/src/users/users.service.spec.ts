@@ -32,17 +32,11 @@ describe('UsersService', () => {
           useValue: {
             transaction: vi.fn((cb) =>
               cb({
-                insert: vi
-                  .fn()
-                  .mockReturnValue({
-                    values: vi
-                      .fn()
-                      .mockReturnValue({
-                        returning: vi
-                          .fn()
-                          .mockResolvedValue([{ id: 'user-1' }]),
-                      }),
+                insert: vi.fn().mockReturnValue({
+                  values: vi.fn().mockReturnValue({
+                    returning: vi.fn().mockResolvedValue([{ id: 'user-1' }]),
                   }),
+                }),
               }),
             ),
           },

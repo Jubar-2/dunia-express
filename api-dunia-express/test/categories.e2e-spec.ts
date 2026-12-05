@@ -224,7 +224,9 @@ describe('Categories API (e2e)', () => {
         .expect(400);
 
       expect(res.body).toHaveProperty('success', false);
-      expect(res.body.error).toContain('property unexpectedHackField should not exist');
+      expect(res.body.error).toContain(
+        'property unexpectedHackField should not exist',
+      );
     });
 
     it('POST /api/categories should reject invalid parentId format (not UUID)', async () => {
@@ -346,15 +348,21 @@ describe('Categories API (e2e)', () => {
       expect(res.body).toHaveProperty('success', true);
       expect(Array.isArray(res.body.data)).toBe(true);
 
-      const rootInTree = res.body.data.find((c: any) => c.id === createdRootCatId);
+      const rootInTree = res.body.data.find(
+        (c: any) => c.id === createdRootCatId,
+      );
       expect(rootInTree).toBeDefined();
       expect(rootInTree.children).toBeDefined();
 
-      const subInTree = rootInTree.children.find((c: any) => c.id === createdSubCatId);
+      const subInTree = rootInTree.children.find(
+        (c: any) => c.id === createdSubCatId,
+      );
       expect(subInTree).toBeDefined();
       expect(subInTree.children).toBeDefined();
 
-      const subSubInTree = subInTree.children.find((c: any) => c.id === createdSubSubCatId);
+      const subSubInTree = subInTree.children.find(
+        (c: any) => c.id === createdSubSubCatId,
+      );
       expect(subSubInTree).toBeDefined();
     });
 
@@ -392,7 +400,9 @@ describe('Categories API (e2e)', () => {
         .expect(200);
 
       expect(res.body).toHaveProperty('success', true);
-      expect(res.body.data.image).toBe('https://example.com/electronics-updated.png');
+      expect(res.body.data.image).toBe(
+        'https://example.com/electronics-updated.png',
+      );
       expect(res.body.data.color).toBe('#1E40AF');
     });
 

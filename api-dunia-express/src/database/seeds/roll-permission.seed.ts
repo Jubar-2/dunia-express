@@ -70,7 +70,9 @@ export async function seedRolesAndPermissions(
   const logger = options.logger ?? console;
 
   if (options.ensureTables ?? true) {
-    logger.log('Ensuring tables "roll", "permission", and "roll_junction" exist...');
+    logger.log(
+      'Ensuring tables "roll", "permission", and "roll_junction" exist...',
+    );
     await ensureTablesExist(db);
   }
 
@@ -84,10 +86,7 @@ export async function seedRolesAndPermissions(
 
   logger.log('Seeding roles (rolls)...');
   for (const r of DEFAULT_ROLES) {
-    await db
-      .insert(roll)
-      .values({ name: r.name })
-      .onConflictDoNothing();
+    await db.insert(roll).values({ name: r.name }).onConflictDoNothing();
   }
 
   // Fetch all existing roles and permissions to retrieve their IDs
@@ -122,10 +121,7 @@ export async function seedRolesAndPermissions(
 
   if (junctionsToInsert.length > 0) {
     for (const junction of junctionsToInsert) {
-      await db
-        .insert(rollJunction)
-        .values(junction)
-        .onConflictDoNothing();
+      await db.insert(rollJunction).values(junction).onConflictDoNothing();
     }
   }
 

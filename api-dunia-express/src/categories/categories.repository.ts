@@ -16,10 +16,7 @@ export interface CategoryTreeItem extends Category {
 export class CategoriesRepository {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
-  async findAll(
-    query?: QueryCategoryDto,
-    tx?: DrizzleDB,
-  ): Promise<Category[]> {
+  async findAll(query?: QueryCategoryDto, tx?: DrizzleDB): Promise<Category[]> {
     const client = tx ?? this.db;
     const conditions: SQL[] = [];
 
@@ -62,10 +59,7 @@ export class CategoriesRepository {
 
   async create(data: NewCategory, tx?: DrizzleDB): Promise<Category> {
     const client = tx ?? this.db;
-    const [created] = await client
-      .insert(categories)
-      .values(data)
-      .returning();
+    const [created] = await client.insert(categories).values(data).returning();
 
     return created;
   }

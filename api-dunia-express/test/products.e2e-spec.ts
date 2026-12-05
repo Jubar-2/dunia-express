@@ -207,7 +207,9 @@ describe('Products API (e2e)', () => {
         .expect(400);
 
       expect(res.body).toHaveProperty('success', false);
-      expect(res.body.error).toMatch(/property maliciousField should not exist/i);
+      expect(res.body.error).toMatch(
+        /property maliciousField should not exist/i,
+      );
     });
 
     it('POST /api/products should reject negative or zero regularPrice', async () => {

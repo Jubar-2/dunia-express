@@ -95,9 +95,7 @@ export class CategoriesController {
     status: HttpStatus.NOT_FOUND,
     description: 'Parent category not found',
   })
-  async findChildren(
-    @Param('id', new ParseUUIDPipe()) id: string,
-  ) {
+  async findChildren(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.categoriesService.findChildren(id);
   }
 

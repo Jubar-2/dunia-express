@@ -219,7 +219,8 @@ export class ProductService {
       updateData.offerPrice = String(dto.offerPrice);
     if (dto.status !== undefined) updateData.status = dto.status;
     if (dto.brandId !== undefined) updateData.brandId = dto.brandId || null;
-    if (dto.metaTitle !== undefined) updateData.metaTitle = dto.metaTitle || null;
+    if (dto.metaTitle !== undefined)
+      updateData.metaTitle = dto.metaTitle || null;
     if (dto.metaDescription !== undefined)
       updateData.metaDescription = dto.metaDescription || null;
     if (dto.metaKeywords !== undefined)

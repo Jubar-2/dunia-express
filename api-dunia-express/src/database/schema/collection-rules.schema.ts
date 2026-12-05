@@ -17,6 +17,11 @@ export const collectionRuleActionTypeEnum = pgEnum(
   ['INCLUDE', 'EXCLUDE'],
 );
 
+export const collectionRuleTargetTypeEnum = pgEnum(
+  'collection_rule_target_type',
+  ['PRODUCT', 'VARIANT', 'COLLECTION'],
+);
+
 export const collectionRules = pgTable(
   'collection_rules',
   {
@@ -24,7 +29,9 @@ export const collectionRules = pgTable(
     collectionId: uuid('collection_id')
       .notNull()
       .references(() => collections.id, { onDelete: 'cascade' }),
-    targetType: varchar('target_type', { length: 100 }).notNull(),
+    targetType: collectionRuleTargetTypeEnum('target_type')
+      .default('PRODUCT')
+      .notNull(),
     actionType: collectionRuleActionTypeEnum('action_type')
       .default('INCLUDE')
       .notNull(),
@@ -60,3 +67,5 @@ export type CollectionRule = typeof collectionRules.$inferSelect;
 export type NewCollectionRule = typeof collectionRules.$inferInsert;
 export type CollectionRuleActionType =
   (typeof collectionRuleActionTypeEnum.enumValues)[number];
+export type CollectionRuleTargetType =
+  (typeof collectionRuleTargetTypeEnum.enumValues)[number];

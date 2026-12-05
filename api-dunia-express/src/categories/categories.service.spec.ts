@@ -45,7 +45,10 @@ describe('CategoriesService', () => {
 
   describe('findAll', () => {
     it('should return all categories', async () => {
-      vi.mocked(repository.findAll).mockResolvedValue([rootCategory, subCategory]);
+      vi.mocked(repository.findAll).mockResolvedValue([
+        rootCategory,
+        subCategory,
+      ]);
 
       const result = await service.findAll();
       expect(result).toHaveLength(2);
@@ -167,7 +170,9 @@ describe('CategoriesService', () => {
       const updatedCat = { ...rootCategory, color: '#000000' };
       vi.mocked(repository.update).mockResolvedValue(updatedCat);
 
-      const result = await service.update(rootCategory.id, { color: '#000000' });
+      const result = await service.update(rootCategory.id, {
+        color: '#000000',
+      });
       expect(result.color).toBe('#000000');
     });
 

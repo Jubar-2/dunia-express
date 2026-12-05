@@ -1,11 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, count, eq, ilike, or, type SQL } from 'drizzle-orm';
 import { DRIZZLE, type DrizzleDB } from '../database/database.constants.js';
-import {
-  brands,
-  type Brand,
-  type NewBrand,
-} from '../database/schema/index.js';
+import { brands, type Brand, type NewBrand } from '../database/schema/index.js';
 import { QueryBrandDto } from './dto/query-brand.dto.js';
 
 @Injectable()
@@ -102,10 +98,7 @@ export class BrandsRepository {
 
   async create(data: NewBrand, tx?: DrizzleDB): Promise<Brand> {
     const client = tx ?? this.db;
-    const [created] = await client
-      .insert(brands)
-      .values(data)
-      .returning();
+    const [created] = await client.insert(brands).values(data).returning();
 
     return created;
   }

@@ -5,11 +5,7 @@ import {
 } from '@nestjs/common';
 import { BrandsRepository } from './brands.repository.js';
 import type { Brand, NewBrand } from '../database/schema/index.js';
-import {
-  CreateBrandDto,
-  UpdateBrandDto,
-  QueryBrandDto,
-} from './dto/index.js';
+import { CreateBrandDto, UpdateBrandDto, QueryBrandDto } from './dto/index.js';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -86,7 +82,8 @@ export class BrandsService {
     if (dto.slug !== undefined) {
       const normalizedSlug = dto.slug.trim().toLowerCase();
       if (normalizedSlug !== existing.slug) {
-        const slugExists = await this.brandsRepository.findBySlug(normalizedSlug);
+        const slugExists =
+          await this.brandsRepository.findBySlug(normalizedSlug);
         if (slugExists && slugExists.id !== id) {
           throw new ConflictException(
             `Brand with slug '${normalizedSlug}' already exists`,
@@ -98,7 +95,8 @@ export class BrandsService {
     if (dto.name !== undefined) {
       const normalizedName = dto.name.trim();
       if (normalizedName !== existing.name) {
-        const nameExists = await this.brandsRepository.findByName(normalizedName);
+        const nameExists =
+          await this.brandsRepository.findByName(normalizedName);
         if (nameExists && nameExists.id !== id) {
           throw new ConflictException(
             `Brand with name '${normalizedName}' already exists`,

@@ -178,4 +178,3 @@ export class CreateProductDto {
   @IsString()
   ogImage?: string;
 }
-

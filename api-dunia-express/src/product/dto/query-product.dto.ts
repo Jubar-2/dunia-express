@@ -33,7 +33,10 @@ export class QueryProductDto {
   @Max(100)
   limit?: number = 10;
 
-  @ApiPropertyOptional({ example: 'sneakers', description: 'Search title/description' })
+  @ApiPropertyOptional({
+    example: 'sneakers',
+    description: 'Search title/description',
+  })
   @IsOptional()
   @IsString()
   search?: string;
@@ -48,7 +51,10 @@ export class QueryProductDto {
   @IsUUID('4')
   brandId?: string;
 
-  @ApiPropertyOptional({ example: 'createdAt', description: 'Field to sort by' })
+  @ApiPropertyOptional({
+    example: 'createdAt',
+    description: 'Field to sort by',
+  })
   @IsOptional()
   @IsString()
   sortBy?: string = 'createdAt';

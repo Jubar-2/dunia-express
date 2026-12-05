@@ -254,10 +254,7 @@ export class ProductRepository {
     return cat || null;
   }
 
-  async findBrandById(
-    brandId: string,
-    tx?: DrizzleDB,
-  ): Promise<Brand | null> {
+  async findBrandById(brandId: string, tx?: DrizzleDB): Promise<Brand | null> {
     const client = tx ?? this.db;
     const [b] = await client
       .select()

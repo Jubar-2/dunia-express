@@ -13,6 +13,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { ProductModule } from './product/product.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { BrandsModule } from './brands/brands.module.js';
+import { CollectionModule } from './collection/collection.module.js';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { BrandsModule } from './brands/brands.module.js';
     ProductModule,
     CategoriesModule,
     BrandsModule,
+    CollectionModule,
   ],
   controllers: [AppController, ServiceController],
   providers: [AppService],
