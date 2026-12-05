@@ -1,6 +1,5 @@
 "use client";
 
-import * as React from "react";
 import { Input } from "@/components/ui/input";
 
 export type RequirementType = "none" | "amount" | "quantity";
@@ -54,7 +53,7 @@ export function DiscountRequirementsCard({
             <span>Minimum purchase amount ($)</span>
           </label>
           {requirementType === "amount" && (
-            <div className="pl-6.5 max-w-[200px]">
+            <div className="pl-6.5 max-w-50">
               <div className="relative">
                 <span className="absolute left-3 top-2.5 text-xs text-neutral-400 pointer-events-none">
                   $
@@ -86,7 +85,7 @@ export function DiscountRequirementsCard({
             <span>Minimum quantity of items</span>
           </label>
           {requirementType === "quantity" && (
-            <div className="pl-6.5 max-w-[200px]">
+            <div className="pl-6.5 max-w-50">
               <Input
                 type="number"
                 min="1"

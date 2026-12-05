@@ -1,9 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { X, Tag, ChevronRight, Truck, Receipt } from "lucide-react";
+import { X, Tag, ChevronRight, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { DiscountType, DiscountTypeOption } from "../_types/discount.types";
+import type {
+  DiscountType,
+  DiscountTypeOption,
+} from "../_types/discount.types";
 
 export interface DiscountTypeModalProps {
   isOpen: boolean;
@@ -123,7 +126,7 @@ export function DiscountTypeModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className="relative z-10 w-full max-w-[500px] overflow-hidden rounded-2xl border border-neutral-200/90 bg-white shadow-2xl transition-all animate-in fade-in-0 zoom-in-95 duration-150"
+        className="relative z-10 w-full max-w-125 overflow-hidden rounded-2xl border border-neutral-200/90 bg-white shadow-2xl transition-all animate-in fade-in-0 zoom-in-95 duration-150"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-neutral-100 px-6 py-4">
