@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 export interface ProductGeneralCardProps {
   title: string;
   description: string;
+  titleError?: string;
   onTitleChange: (title: string) => void;
   onDescriptionChange: (description: string) => void;
 }
@@ -14,12 +15,13 @@ export interface ProductGeneralCardProps {
 export function ProductGeneralCard({
   title,
   description,
+  titleError,
   onTitleChange,
   onDescriptionChange,
 }: ProductGeneralCardProps) {
   return (
     <AdminCard>
-      <FormField label="Title">
+      <FormField label="Title" required error={titleError}>
         <Input
           value={title}
           onChange={(e) => onTitleChange(e.target.value)}

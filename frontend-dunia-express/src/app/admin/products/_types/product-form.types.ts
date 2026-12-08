@@ -5,6 +5,14 @@ export interface ProductVariantOption {
   values: string[];
 }
 
+export interface ProductVariantInput {
+  sku: string;
+  price: string;
+  compareAtPrice?: string;
+  quantity: string;
+  label?: string;
+}
+
 export interface ProductFormValues {
   title: string;
   description: string;
@@ -35,14 +43,15 @@ export interface ProductFormValues {
   seoTitle?: string;
   seoDescription?: string;
   seoHandle?: string;
+  variants?: ProductVariantInput[];
 }
 
 export const INITIAL_PRODUCT_FORM_VALUES: ProductFormValues = {
   title: "",
   description: "",
   media: [],
-  category: "skincare",
-  price: "0.00",
+  category: "",
+  price: "",
   compareAtPrice: "",
   costPerItem: "",
   chargeTax: true,
@@ -60,8 +69,12 @@ export const INITIAL_PRODUCT_FORM_VALUES: ProductFormValues = {
   status: "active",
   salesChannels: ["online-store", "pos"],
   productType: "Face Wash",
-  vendor: "Al Amara shop",
+  vendor: "",
   collections: [],
   tags: [],
   themeTemplate: "default",
+  seoTitle: "",
+  seoDescription: "",
+  seoHandle: "",
+  variants: [],
 };

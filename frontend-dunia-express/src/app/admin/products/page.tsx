@@ -8,29 +8,76 @@ import {
   ProductStatsCards,
   ProductTable,
 } from "./_components";
+import type { Product } from "./_types";
+import { fetchProducts, type ApiProductDetail } from "./_api/products.api";
+
+function mapApiProductToRow(item: ApiProductDetail): Product {
+  const totalQty =
+    item.variants?.reduce((sum, v) => sum + (Number(v.quantity) || 0), 0) ?? 0;
+  const variantCount = item.variants?.length ?? 0;
+  const inventoryText =
+    variantCount > 0
+      ? `${totalQty} in stock for ${variantCount} variant${variantCount > 1 ? "s" : ""}`
+      : "No variants";
+
+  return {
+    id: item.id,
+    title: item.title,
+    status: item.status === "ACTIVE" ? "Active" : "Draft",
+    inventory: inventoryText,
+    category: item.category?.name || item.category?.title || "Uncategorized",
+    channels: 2,
+    productType: item.productType,
+    vendor: item.brand?.name || "—",
+    swatch: "bg-neutral-100",
+  };
+}
 
 export default function ProductsPage() {
   const [searchValue, setSearchValue] = React.useState("");
+  const [products, setProducts] = React.useState<Product[]>(INITIAL_PRODUCTS);
   const columnControls = useProductColumns();
+
+  React.useEffect(() => {
+    let mounted = true;
+    async function load() {
+      try {
+        const res = await fetchProducts({
+          page: 1,
+          limit: 50,
+          search: searchValue.trim() || undefined,
+        });
+        if (!mounted) return;
+        setProducts(res.items.map(mapApiProductToRow));
+      } catch {
+        // Keep fallback mock products only if backend is unreachable on initial load
+      }
+    }
+    void load();
+    return () => {
+      mounted = false;
+    };
+  }, [searchValue]);
+
   const {
     checked,
     allChecked,
     someChecked,
     toggleAll,
     toggleOne,
-  } = useProductSelection(INITIAL_PRODUCTS.length);
+  } = useProductSelection(products.length);
 
   return (
     <div className="w-full px-8 py-6">
       {/* Page Header */}
-      <ProductHeader isDataAvailable={INITIAL_PRODUCTS.length > 0} />
+      <ProductHeader isDataAvailable={products.length > 0} />
 
       {/* 30-Day Metrics Summary Cards (only if data available) */}
-      {INITIAL_PRODUCTS.length > 0 && <ProductStatsCards />}
+      {products.length > 0 && <ProductStatsCards />}
 
       {/* Data Table with Filter Toolbar & Column Popover */}
       <ProductTable
-        products={INITIAL_PRODUCTS}
+        products={products}
         checked={checked}
         allChecked={allChecked}
         someChecked={someChecked}

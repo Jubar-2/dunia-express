@@ -9,6 +9,8 @@ export interface ProductPricingCardProps {
   compareAtPrice: string;
   costPerItem: string;
   chargeTax: boolean;
+  priceError?: string;
+  compareAtPriceError?: string;
   onPriceChange: (price: string) => void;
   onCompareAtPriceChange: (val: string) => void;
   onCostPerItemChange: (val: string) => void;
@@ -20,6 +22,8 @@ export function ProductPricingCard({
   compareAtPrice,
   costPerItem,
   chargeTax,
+  priceError,
+  compareAtPriceError,
   onPriceChange,
   onCompareAtPriceChange,
   onCostPerItemChange,
@@ -37,7 +41,7 @@ export function ProductPricingCard({
   return (
     <AdminCard title="Pricing">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <FormField label="Price">
+        <FormField label="Price" required error={priceError}>
           <div className="relative">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-medium">
               ৳
@@ -51,7 +55,11 @@ export function ProductPricingCard({
           </div>
         </FormField>
 
-        <FormField label="Compare-at price" helpText="To display a markdown, enter a value higher than your price.">
+        <FormField
+          label="Compare-at price"
+          helpText="To display a markdown, enter a value higher than your price."
+          error={compareAtPriceError}
+        >
           <div className="relative">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-medium">
               ৳

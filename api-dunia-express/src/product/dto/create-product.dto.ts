@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsEnum,
@@ -7,6 +7,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
   IsUUID,
   MaxLength,
   Min,
@@ -16,8 +17,16 @@ import {
 import { CreateProductVariantDto } from './create-product-variant.dto.js';
 import { CreateProductImageDto } from './create-product-image.dto.js';
 
+const emptyToUndefined = () =>
+  Transform(({ value }) =>
+    typeof value === 'string' && value.trim() === '' ? undefined : value,
+  );
+
 export const PRODUCT_STATUS_VALUES = ['ACTIVE', 'DRAFT', 'ARCHIVED'] as const;
 export type ProductStatusValue = (typeof PRODUCT_STATUS_VALUES)[number];
+
+export const PRODUCT_TYPE_VALUES = ['DIGITAL', 'PHYSICAL'] as const;
+export type ProductTypeValue = (typeof PRODUCT_TYPE_VALUES)[number];
 
 export class CreateProductDto {
   @ApiProperty({
@@ -37,6 +46,7 @@ export class CreateProductDto {
     description: 'Unique URL slug (auto-generated from title if omitted)',
     maxLength: 255,
   })
+  @emptyToUndefined()
   @IsOptional()
   @IsString()
   @MaxLength(255)
@@ -46,6 +56,7 @@ export class CreateProductDto {
     example: 'Iconic running shoes engineered with maximum cushioning.',
     description: 'Detailed description in plain text or markdown',
   })
+  @emptyToUndefined()
   @IsOptional()
   @IsString()
   description?: string;
@@ -65,8 +76,11 @@ export class CreateProductDto {
     description: 'Discounted promotional offer price',
     minimum: 0,
   })
+  @Transform(({ value }) => {
+    if (value === '' || value === null || value === undefined) return undefined;
+    return Number(value);
+  })
   @IsOptional()
-  @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   offerPrice?: number;
@@ -83,9 +97,21 @@ export class CreateProductDto {
   status?: ProductStatusValue = 'DRAFT';
 
   @ApiPropertyOptional({
+    enum: PRODUCT_TYPE_VALUES,
+    default: 'PHYSICAL',
+    description: 'Product type',
+  })
+  @IsOptional()
+  @IsEnum(PRODUCT_TYPE_VALUES, {
+    message: `Product type must be one of: ${PRODUCT_TYPE_VALUES.join(', ')}`,
+  })
+  productType?: ProductTypeValue = 'PHYSICAL';
+
+  @ApiPropertyOptional({
     example: 'c66922b9-e4a8-4ce6-9922-a9b0c74f518a',
     description: 'UUID of associated Brand',
   })
+  @emptyToUndefined()
   @IsOptional()
   @IsUUID('4', { message: 'brandId must be a valid UUID' })
   brandId?: string;
@@ -94,9 +120,20 @@ export class CreateProductDto {
     example: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
     description: 'UUID of associated Category',
   })
+  @emptyToUndefined()
   @IsOptional()
   @IsUUID('4', { message: 'categoryId must be a valid UUID' })
   categoryId?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'],
+    description: 'List of associated Collection UUIDs',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true, message: 'Each collectionId must be a valid UUID' })
+  collectionIds?: string[];
 
   @ApiPropertyOptional({
     type: [CreateProductVariantDto],
@@ -123,6 +160,7 @@ export class CreateProductDto {
     description: 'SEO Meta Title',
     maxLength: 255,
   })
+  @emptyToUndefined()
   @IsOptional()
   @IsString()
   @MaxLength(255)
@@ -132,6 +170,7 @@ export class CreateProductDto {
     example: 'Shop authentic Nike Air Max 90 sneakers with free shipping.',
     description: 'SEO Meta Description',
   })
+  @emptyToUndefined()
   @IsOptional()
   @IsString()
   metaDescription?: string;
@@ -140,6 +179,7 @@ export class CreateProductDto {
     example: 'shoes, running, nike, air max',
     description: 'SEO Meta Keywords',
   })
+  @emptyToUndefined()
   @IsOptional()
   @IsString()
   metaKeywords?: string;
@@ -148,8 +188,9 @@ export class CreateProductDto {
     example: 'https://example.com/products/nike-air-max-90',
     description: 'Canonical URL',
   })
+  @emptyToUndefined()
   @IsOptional()
-  @IsString()
+  @IsUrl({}, { message: 'canonicalUrl must be a valid URL' })
   canonicalUrl?: string;
 
   @ApiPropertyOptional({
@@ -157,6 +198,7 @@ export class CreateProductDto {
     description: 'Open Graph Title',
     maxLength: 255,
   })
+  @emptyToUndefined()
   @IsOptional()
   @IsString()
   @MaxLength(255)
@@ -166,6 +208,7 @@ export class CreateProductDto {
     example: 'Discover the latest Nike Air Max 90 collection.',
     description: 'Open Graph Description',
   })
+  @emptyToUndefined()
   @IsOptional()
   @IsString()
   ogDescription?: string;
@@ -174,7 +217,8 @@ export class CreateProductDto {
     example: 'https://example.com/images/og-air-max-90.jpg',
     description: 'Open Graph Image URL',
   })
+  @emptyToUndefined()
   @IsOptional()
-  @IsString()
+  @IsUrl({}, { message: 'ogImage must be a valid URL' })
   ogImage?: string;
 }

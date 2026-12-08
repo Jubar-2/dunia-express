@@ -8,12 +8,14 @@ describe('ProductController', () => {
 
   const mockProduct = {
     id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    userId: '91f9d835-4caa-4d1d-bfb0-630a4af08530',
     title: 'Test Product',
     slug: 'test-product',
     description: 'A test product description',
     regularPrice: '100.00',
     offerPrice: '80.00',
     status: 'ACTIVE' as const,
+    productType: 'PHYSICAL' as const,
     brandId: null,
     metaTitle: null,
     metaDescription: null,
@@ -70,17 +72,18 @@ describe('ProductController', () => {
   });
 
   describe('create', () => {
-    it('should call productService.create with DTO', async () => {
+    it('should call productService.create with DTO and userId', async () => {
       vi.mocked(service.create).mockResolvedValue(mockProduct);
 
       const dto = {
         title: 'New Shoe',
         regularPrice: 99.99,
       };
+      const userId = '91f9d835-4caa-4d1d-bfb0-630a4af08530';
 
-      const result = await controller.create(dto as any);
+      const result = await controller.create(dto as any, userId);
       expect(result).toEqual(mockProduct);
-      expect(service.create).toHaveBeenCalledWith(dto);
+      expect(service.create).toHaveBeenCalledWith(dto, userId);
     });
   });
 
@@ -105,6 +108,30 @@ describe('ProductController', () => {
       const result = await controller.delete(mockProduct.id);
       expect(result.id).toBe(mockProduct.id);
       expect(service.delete).toHaveBeenCalledWith(mockProduct.id);
+    });
+  });
+
+  describe('uploadImages', () => {
+    it('should return uploaded image URLs', () => {
+      const files = [
+        {
+          filename: 'abc-123.png',
+          originalname: 'shirt.png',
+          mimetype: 'image/png',
+          size: 1024,
+        },
+      ];
+
+      const result = controller.uploadImages(files);
+      expect(result).toEqual([
+        {
+          url: '/uploads/products/abc-123.png',
+          filename: 'abc-123.png',
+          originalName: 'shirt.png',
+          mimetype: 'image/png',
+          size: 1024,
+        },
+      ]);
     });
   });
 });

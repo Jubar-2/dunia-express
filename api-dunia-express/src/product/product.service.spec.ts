@@ -9,12 +9,14 @@ describe('ProductService', () => {
 
   const mockProduct = {
     id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    userId: '91f9d835-4caa-4d1d-bfb0-630a4af08530',
     title: 'Test Product',
     slug: 'test-product',
     description: 'A test product description',
     regularPrice: '100.00',
     offerPrice: '80.00',
     status: 'ACTIVE' as const,
+    productType: 'PHYSICAL' as const,
     brandId: null,
     metaTitle: null,
     metaDescription: null,
@@ -36,6 +38,8 @@ describe('ProductService', () => {
       findById: vi.fn(),
       findBySlug: vi.fn(),
       findCategoryById: vi.fn(),
+      findBrandById: vi.fn(),
+      findCollectionsByIds: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
@@ -89,23 +93,65 @@ describe('ProductService', () => {
 
   describe('create', () => {
     it('should auto-generate slug from title and create product', async () => {
+      const userId = '91f9d835-4caa-4d1d-bfb0-630a4af08530';
       vi.mocked(repository.findBySlug).mockResolvedValue(null);
       vi.mocked(repository.create).mockResolvedValue(mockProduct);
 
-      const result = await service.create({
-        title: 'New Shoe',
-        regularPrice: 99.99,
-        offerPrice: 79.99,
-      });
+      const result = await service.create(
+        {
+          title: 'New Shoe',
+          regularPrice: 99.99,
+          offerPrice: 79.99,
+        },
+        userId,
+      );
 
       expect(result).toEqual(mockProduct);
       expect(repository.create).toHaveBeenCalledWith(
         expect.objectContaining({
+          userId,
           title: 'New Shoe',
           slug: 'new-shoe',
           regularPrice: '99.99',
           offerPrice: '79.99',
+          productType: 'PHYSICAL',
         }),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+      );
+    });
+
+    it('should set userId and explicit productType when provided', async () => {
+      const userId = '91f9d835-4caa-4d1d-bfb0-630a4af08530';
+      vi.mocked(repository.findBySlug).mockResolvedValue(null);
+      vi.mocked(repository.create).mockResolvedValue({
+        ...mockProduct,
+        userId,
+        productType: 'DIGITAL',
+      });
+
+      const result = await service.create(
+        {
+          title: 'E-Book',
+          regularPrice: 19.99,
+          productType: 'DIGITAL',
+        },
+        userId,
+      );
+
+      expect(result.productType).toBe('DIGITAL');
+      expect(result.userId).toBe(userId);
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId,
+          title: 'E-Book',
+          slug: 'e-book',
+          productType: 'DIGITAL',
+        }),
+        undefined,
+        undefined,
         undefined,
         undefined,
       );
@@ -113,27 +159,34 @@ describe('ProductService', () => {
 
     it('should throw BadRequestException if offerPrice > regularPrice', async () => {
       await expect(
-        service.create({
-          title: 'Invalid Price',
-          regularPrice: 50.0,
-          offerPrice: 60.0,
-        }),
+        service.create(
+          {
+            title: 'Invalid Price',
+            regularPrice: 50.0,
+            offerPrice: 60.0,
+          },
+          '91f9d835-4caa-4d1d-bfb0-630a4af08530',
+        ),
       ).rejects.toThrow(BadRequestException);
     });
 
     it('should throw BadRequestException if variants have duplicate SKUs', async () => {
       await expect(
-        service.create({
-          title: 'Shoe',
-          regularPrice: 50.0,
-          variants: [
-            { sku: 'SAME-SKU', price: 50 },
-            { sku: 'same-sku', price: 50 },
-          ],
-        }),
+        service.create(
+          {
+            title: 'Shoe',
+            regularPrice: 50.0,
+            variants: [
+              { sku: 'SAME-SKU', price: 50 },
+              { sku: 'same-sku', price: 50 },
+            ],
+          },
+          '91f9d835-4caa-4d1d-bfb0-630a4af08530',
+        ),
       ).rejects.toThrow(BadRequestException);
     });
     it('should create product with categoryId when category exists', async () => {
+      const userId = '91f9d835-4caa-4d1d-bfb0-630a4af08530';
       const categoryId = 'c66922b9-e4a8-4ce6-9922-a9b0c74f518a';
       vi.mocked(repository.findBySlug).mockResolvedValue(null);
       vi.mocked(repository.findCategoryById).mockResolvedValue({
@@ -152,21 +205,26 @@ describe('ProductService', () => {
         },
       });
 
-      const result = await service.create({
-        title: 'New Shoe',
-        regularPrice: 99.99,
-        categoryId,
-      });
+      const result = await service.create(
+        {
+          title: 'New Shoe',
+          regularPrice: 99.99,
+          categoryId,
+        },
+        userId,
+      );
 
       expect(repository.findCategoryById).toHaveBeenCalledWith(categoryId);
       expect(repository.create).toHaveBeenCalledWith(
         expect.objectContaining({
+          userId,
           title: 'New Shoe',
           slug: 'new-shoe',
         }),
         undefined,
         undefined,
         categoryId,
+        undefined,
       );
       expect(result.category?.id).toBe(categoryId);
     });
@@ -177,11 +235,31 @@ describe('ProductService', () => {
       vi.mocked(repository.findCategoryById).mockResolvedValue(null);
 
       await expect(
-        service.create({
-          title: 'New Shoe',
-          regularPrice: 99.99,
-          categoryId,
-        }),
+        service.create(
+          {
+            title: 'New Shoe',
+            regularPrice: 99.99,
+            categoryId,
+          },
+          '91f9d835-4caa-4d1d-bfb0-630a4af08530',
+        ),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should throw NotFoundException if any collectionId does not exist', async () => {
+      const collectionId = 'c66922b9-e4a8-4ce6-9922-a9b0c74f518b';
+      vi.mocked(repository.findBySlug).mockResolvedValue(null);
+      vi.mocked(repository.findCollectionsByIds).mockResolvedValue([]);
+
+      await expect(
+        service.create(
+          {
+            title: 'New Shoe',
+            regularPrice: 99.99,
+            collectionIds: [collectionId],
+          },
+          '91f9d835-4caa-4d1d-bfb0-630a4af08530',
+        ),
       ).rejects.toThrow(NotFoundException);
     });
   });
@@ -192,13 +270,25 @@ describe('ProductService', () => {
       vi.mocked(repository.update).mockResolvedValue({
         ...mockProduct,
         title: 'Updated Shoe',
+        productType: 'DIGITAL',
       });
 
       const result = await service.update(mockProduct.id, {
         title: 'Updated Shoe',
+        productType: 'DIGITAL',
       });
 
       expect(result.title).toBe('Updated Shoe');
+      expect(result.productType).toBe('DIGITAL');
+      expect(repository.update).toHaveBeenCalledWith(
+        mockProduct.id,
+        expect.objectContaining({
+          title: 'Updated Shoe',
+          productType: 'DIGITAL',
+        }),
+        undefined,
+        undefined,
+      );
     });
 
     it('should throw NotFoundException if updating non-existent product', async () => {

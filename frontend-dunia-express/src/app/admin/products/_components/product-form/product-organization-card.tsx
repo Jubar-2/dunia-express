@@ -9,7 +9,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { Info, Plus, X } from "lucide-react";
+import { Info, X } from "lucide-react";
+import type {
+  ApiBrand,
+  ApiCategory,
+  ApiCollection,
+} from "../../_api/products.api";
 
 export interface ProductOrganizationCardProps {
   category: string;
@@ -17,6 +22,9 @@ export interface ProductOrganizationCardProps {
   vendor: string;
   collections: string[];
   tags: string[];
+  categories?: ApiCategory[];
+  brands?: ApiBrand[];
+  availableCollections?: ApiCollection[];
   onCategoryChange: (cat: string) => void;
   onProductTypeChange: (type: string) => void;
   onVendorChange: (vendor: string) => void;
@@ -32,6 +40,9 @@ export function ProductOrganizationCard({
   vendor,
   collections = [],
   tags = [],
+  categories = [],
+  brands = [],
+  availableCollections = [],
   onCategoryChange,
   onProductTypeChange,
   onVendorChange,
@@ -59,14 +70,20 @@ export function ProductOrganizationCard({
         <FormField label="Category" helpText="Determines tax rates and adds metafields.">
           <Select value={category} onValueChange={(val) => onCategoryChange(val || "")}>
             <SelectTrigger className="border-neutral-300">
-              <SelectValue placeholder="Choose a category" />
+              <SelectValue placeholder={categories.length > 0 ? "Choose a category" : "No categories available"} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="skincare">
-                Health &amp; Beauty &gt; Personal Care &gt; Facial Cleansers
-              </SelectItem>
-              <SelectItem value="apparel">Apparel &amp; Accessories</SelectItem>
-              <SelectItem value="home">Home &amp; Garden</SelectItem>
+              {categories.length === 0 ? (
+                <SelectItem value="" disabled>
+                  No categories found
+                </SelectItem>
+              ) : (
+                categories.map((cat) => (
+                  <SelectItem key={cat.id} value={cat.id}>
+                    {cat.name || cat.title || cat.slug || cat.id}
+                  </SelectItem>
+                ))
+              )}
             </SelectContent>
           </Select>
         </FormField>
@@ -84,47 +101,84 @@ export function ProductOrganizationCard({
           </Select>
         </FormField>
 
-        <FormField label="Vendor">
+        <FormField label="Brand / Vendor">
           <Select value={vendor} onValueChange={(val) => onVendorChange(val || "")}>
             <SelectTrigger className="border-neutral-300">
-              <SelectValue placeholder="Select or enter vendor" />
+              <SelectValue placeholder={brands.length > 0 ? "Select a brand" : "No brands available"} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="Al Amara shop">Al Amara shop</SelectItem>
-              <SelectItem value="Organic Lab">Organic Lab</SelectItem>
-              <SelectItem value="KORMESIC">KORMESIC</SelectItem>
+              {brands.length === 0 ? (
+                <SelectItem value="" disabled>
+                  No brands found
+                </SelectItem>
+              ) : (
+                brands.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>
+                    {b.name}
+                  </SelectItem>
+                ))
+              )}
             </SelectContent>
           </Select>
         </FormField>
 
         <FormField label="Collections">
-          <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
-            {collections.map((col) => (
-              <span
-                key={col}
-                className="inline-flex items-center gap-1 rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700"
-              >
-                {col}
-                {onRemoveCollection && (
-                  <button
-                    type="button"
-                    onClick={() => onRemoveCollection(col)}
-                    className="hover:text-rose-600"
+          {collections.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+              {collections.map((colId) => {
+                const matched = availableCollections.find((c) => c.id === colId);
+                const label = matched?.title || matched?.name || colId;
+                return (
+                  <span
+                    key={colId}
+                    className="inline-flex items-center gap-1 rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700"
                   >
-                    <X className="h-3 w-3" />
-                  </button>
-                )}
-              </span>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => onAddCollection?.("Skincare Best Sellers")}
-            className="flex items-center gap-1.5 rounded-md border border-neutral-300 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 transition-colors w-full justify-center"
+                    {label}
+                    {onRemoveCollection && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveCollection(colId)}
+                        className="hover:text-rose-600"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+          <Select
+            value=""
+            onValueChange={(val) => {
+              if (val && !collections.includes(val)) {
+                onAddCollection?.(val);
+              }
+            }}
           >
-            <Plus className="h-3.5 w-3.5" />
-            Add to collection
-          </button>
+            <SelectTrigger className="border-neutral-300">
+              <SelectValue
+                placeholder={
+                  availableCollections.length > 0
+                    ? "Add to collection"
+                    : "No collections available"
+                }
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {availableCollections.length === 0 ? (
+                <SelectItem value="" disabled>
+                  No collections found
+                </SelectItem>
+              ) : (
+                availableCollections.map((col) => (
+                  <SelectItem key={col.id} value={col.id}>
+                    {col.title || col.name || col.slug || col.id}
+                  </SelectItem>
+                ))
+              )}
+            </SelectContent>
+          </Select>
         </FormField>
 
         <FormField label="Tags">

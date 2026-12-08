@@ -1,9 +1,28 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, asc, eq, ilike, or, sql, count } from 'drizzle-orm';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
+import {
+  and,
+  desc,
+  asc,
+  eq,
+  ilike,
+  inArray,
+  or,
+  sql,
+  count,
+} from 'drizzle-orm';
 import { DRIZZLE, type DrizzleDB } from '../database/database.constants.js';
 import {
   brands,
   categories,
+  collections,
+  collectionProducts,
   products,
   productVariants,
   productImages,
@@ -14,6 +33,7 @@ import {
   type ProductImage,
   type Category,
   type Brand,
+  type Collection,
 } from '../database/schema/index.js';
 import { QueryProductDto } from './dto/query-product.dto.js';
 import { CreateProductVariantDto } from './dto/create-product-variant.dto.js';
@@ -31,11 +51,47 @@ export interface ProductDetail extends Product {
   variants: ProductVariant[];
   images: ProductImage[];
   category?: Category | null;
+  collections?: Collection[];
 }
 
 @Injectable()
 export class ProductRepository {
+  private readonly logger = new Logger(ProductRepository.name);
+
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+
+  private handleDbError(error: unknown): never {
+    const pgError = (error as { cause?: any; code?: string; constraint?: string })
+      ?.cause ?? (error as { code?: string; constraint?: string });
+    const code = pgError?.code;
+    const constraint = String(pgError?.constraint || '');
+
+    if (code === '23505') {
+      if (constraint.includes('slug')) {
+        throw new ConflictException('Product with this slug already exists');
+      }
+      if (constraint.includes('sku')) {
+        throw new ConflictException(
+          'A product variant with this SKU already exists',
+        );
+      }
+      throw new ConflictException('Duplicate value violates unique constraint');
+    }
+
+    if (code === '23503') {
+      throw new BadRequestException(
+        'Referenced brand, category, collection, or user does not exist',
+      );
+    }
+
+    this.logger.error(
+      'Database operation failed in ProductRepository',
+      error instanceof Error ? error.stack : String(error),
+    );
+    throw new InternalServerErrorException(
+      'Failed to save product. Please try again.',
+    );
+  }
 
   async findAll(
     query: QueryProductDto,
@@ -55,6 +111,14 @@ export class ProductRepository {
 
     if (query.status) {
       conditions.push(eq(products.status, query.status));
+    }
+
+    if (query.productType) {
+      conditions.push(eq(products.productType, query.productType));
+    }
+
+    if (query.userId) {
+      conditions.push(eq(products.userId, query.userId));
     }
 
     if (query.brandId) {
@@ -85,6 +149,10 @@ export class ProductRepository {
       orderColumn = products.title as any;
     } else if (query.sortBy === 'regularPrice') {
       orderColumn = products.regularPrice as any;
+    } else if (query.sortBy === 'updatedAt') {
+      orderColumn = products.updatedAt as any;
+    } else if (query.sortBy === 'productType') {
+      orderColumn = products.productType as any;
     }
 
     const productRows = await client
@@ -112,17 +180,35 @@ export class ProductRepository {
 
     const productIds = productRows.map((r) => r.product.id);
 
-    // Batch fetch variants and images
+    // Batch fetch variants, images, categories, and collections
     const allVariants = await client
       .select()
       .from(productVariants)
-      .where(sql`${productVariants.productId} IN ${productIds}`);
+      .where(inArray(productVariants.productId, productIds));
 
     const allImages = await client
       .select()
       .from(productImages)
-      .where(sql`${productImages.productId} IN ${productIds}`)
+      .where(inArray(productImages.productId, productIds))
       .orderBy(asc(productImages.position));
+
+    const allCategories = await client
+      .select({
+        productId: setCategory.productId,
+        category: categories,
+      })
+      .from(setCategory)
+      .innerJoin(categories, eq(setCategory.categoryId, categories.id))
+      .where(inArray(setCategory.productId, productIds));
+
+    const allCollections = await client
+      .select({
+        productId: collectionProducts.productId,
+        collection: collections,
+      })
+      .from(collectionProducts)
+      .innerJoin(collections, eq(collectionProducts.collectionId, collections.id))
+      .where(inArray(collectionProducts.productId, productIds));
 
     const variantsByProductId = new Map<string, ProductVariant[]>();
     for (const v of allVariants) {
@@ -138,11 +224,27 @@ export class ProductRepository {
       imagesByProductId.set(img.productId, list);
     }
 
+    const categoryByProductId = new Map<string, Category>();
+    for (const row of allCategories) {
+      if (!categoryByProductId.has(row.productId)) {
+        categoryByProductId.set(row.productId, row.category);
+      }
+    }
+
+    const collectionsByProductId = new Map<string, Collection[]>();
+    for (const row of allCollections) {
+      const list = collectionsByProductId.get(row.productId) || [];
+      list.push(row.collection);
+      collectionsByProductId.set(row.productId, list);
+    }
+
     const items: ProductDetail[] = productRows.map((row) => ({
       ...row.product,
       brand: row.brand?.id ? row.brand : null,
       variants: variantsByProductId.get(row.product.id) || [],
       images: imagesByProductId.get(row.product.id) || [],
+      category: categoryByProductId.get(row.product.id) || null,
+      collections: collectionsByProductId.get(row.product.id) || [],
     }));
 
     return { items, total, page, limit };
@@ -185,11 +287,26 @@ export class ProductRepository {
       .where(eq(productImages.productId, id))
       .orderBy(asc(productImages.position));
 
+    const [catRow] = await client
+      .select({ category: categories })
+      .from(setCategory)
+      .innerJoin(categories, eq(setCategory.categoryId, categories.id))
+      .where(eq(setCategory.productId, id))
+      .limit(1);
+
+    const colRows = await client
+      .select({ collection: collections })
+      .from(collectionProducts)
+      .innerJoin(collections, eq(collectionProducts.collectionId, collections.id))
+      .where(eq(collectionProducts.productId, id));
+
     return {
       ...row.product,
       brand: row.brand?.id ? row.brand : null,
       variants,
       images,
+      category: catRow?.category || null,
+      collections: colRows.map((c) => c.collection),
     };
   }
 
@@ -233,11 +350,26 @@ export class ProductRepository {
       .where(eq(productImages.productId, row.product.id))
       .orderBy(asc(productImages.position));
 
+    const [catRow] = await client
+      .select({ category: categories })
+      .from(setCategory)
+      .innerJoin(categories, eq(setCategory.categoryId, categories.id))
+      .where(eq(setCategory.productId, row.product.id))
+      .limit(1);
+
+    const colRows = await client
+      .select({ collection: collections })
+      .from(collectionProducts)
+      .innerJoin(collections, eq(collectionProducts.collectionId, collections.id))
+      .where(eq(collectionProducts.productId, row.product.id));
+
     return {
       ...row.product,
       brand: row.brand?.id ? row.brand : null,
       variants,
       images,
+      category: catRow?.category || null,
+      collections: colRows.map((c) => c.collection),
     };
   }
 
@@ -264,98 +396,138 @@ export class ProductRepository {
     return b || null;
   }
 
+  async findCollectionsByIds(
+    collectionIds: string[],
+    tx?: DrizzleDB,
+  ): Promise<Collection[]> {
+    if (collectionIds.length === 0) return [];
+    const client = tx ?? this.db;
+    return client
+      .select()
+      .from(collections)
+      .where(inArray(collections.id, collectionIds));
+  }
+
   async create(
     productData: NewProduct,
     variantsData?: CreateProductVariantDto[],
     imagesData?: CreateProductImageDto[],
     categoryId?: string,
+    collectionIds?: string[],
   ): Promise<ProductDetail> {
-    return this.db.transaction(async (tx) => {
-      const [createdProduct] = await tx
-        .insert(products)
-        .values(productData)
-        .returning();
-
-      let createdVariants: ProductVariant[] = [];
-      const variantSkuToId = new Map<string, string>();
-
-      if (variantsData && variantsData.length > 0) {
-        const variantInserts = variantsData.map((v) => ({
-          productId: createdProduct.id,
-          sku: v.sku,
-          price: String(v.price),
-          compareAtPrice:
-            v.compareAtPrice !== undefined ? String(v.compareAtPrice) : null,
-          quantity: v.quantity ?? 0,
-        }));
-
-        createdVariants = await tx
-          .insert(productVariants)
-          .values(variantInserts)
+    try {
+      return await this.db.transaction(async (tx) => {
+        const [createdProduct] = await tx
+          .insert(products)
+          .values(productData)
           .returning();
 
-        for (const cv of createdVariants) {
-          variantSkuToId.set(cv.sku, cv.id);
+        let createdVariants: ProductVariant[] = [];
+        const variantSkuToId = new Map<string, string>();
+
+        if (variantsData && variantsData.length > 0) {
+          const variantInserts = variantsData.map((v) => ({
+            productId: createdProduct.id,
+            sku: v.sku.trim(),
+            price: String(v.price),
+            compareAtPrice:
+              v.compareAtPrice !== undefined ? String(v.compareAtPrice) : null,
+            quantity: v.quantity ?? 0,
+          }));
+
+          createdVariants = await tx
+            .insert(productVariants)
+            .values(variantInserts)
+            .returning();
+
+          for (const cv of createdVariants) {
+            variantSkuToId.set(cv.sku, cv.id);
+          }
         }
+
+        let createdImages: ProductImage[] = [];
+        if (imagesData && imagesData.length > 0) {
+          const imageInserts = imagesData.map((img, index) => ({
+            productId: createdProduct.id,
+            variantId: img.variantId || null,
+            url: img.url,
+            altText: img.altText || null,
+            isThumbnail: img.isThumbnail ?? index === 0,
+            position: img.position ?? index,
+          }));
+
+          createdImages = await tx
+            .insert(productImages)
+            .values(imageInserts)
+            .returning();
+        }
+
+        let categoryData: Category | null = null;
+        if (categoryId) {
+          await tx.insert(setCategory).values({
+            productId: createdProduct.id,
+            categoryId,
+          });
+
+          const [cat] = await tx
+            .select()
+            .from(categories)
+            .where(eq(categories.id, categoryId))
+            .limit(1);
+          categoryData = cat || null;
+        }
+
+        let collectionData: Collection[] = [];
+        if (collectionIds && collectionIds.length > 0) {
+          const uniqueCollectionIds = Array.from(new Set(collectionIds));
+          await tx.insert(collectionProducts).values(
+            uniqueCollectionIds.map((collectionId) => ({
+              productId: createdProduct.id,
+              collectionId,
+            })),
+          );
+
+          collectionData = await tx
+            .select()
+            .from(collections)
+            .where(inArray(collections.id, uniqueCollectionIds));
+        }
+
+        let brandData = null;
+        if (createdProduct.brandId) {
+          const [b] = await tx
+            .select({
+              id: brands.id,
+              name: brands.name,
+              slug: brands.slug,
+              image: brands.image,
+              logo: brands.image,
+              isActive: brands.isActive,
+            })
+            .from(brands)
+            .where(eq(brands.id, createdProduct.brandId))
+            .limit(1);
+          brandData = b || null;
+        }
+
+        return {
+          ...createdProduct,
+          brand: brandData,
+          variants: createdVariants,
+          images: createdImages,
+          category: categoryData,
+          collections: collectionData,
+        };
+      });
+    } catch (error) {
+      if (
+        error instanceof ConflictException ||
+        error instanceof BadRequestException
+      ) {
+        throw error;
       }
-
-      let createdImages: ProductImage[] = [];
-      if (imagesData && imagesData.length > 0) {
-        const imageInserts = imagesData.map((img) => ({
-          productId: createdProduct.id,
-          variantId: img.variantId || null,
-          url: img.url,
-          altText: img.altText || null,
-          isThumbnail: img.isThumbnail ?? false,
-          position: img.position ?? 0,
-        }));
-
-        createdImages = await tx
-          .insert(productImages)
-          .values(imageInserts)
-          .returning();
-      }
-
-      let categoryData: Category | null = null;
-      if (categoryId) {
-        await tx.insert(setCategory).values({
-          productId: createdProduct.id,
-          categoryId,
-        });
-
-        const [cat] = await tx
-          .select()
-          .from(categories)
-          .where(eq(categories.id, categoryId))
-          .limit(1);
-        categoryData = cat || null;
-      }
-
-      let brandData = null;
-      if (createdProduct.brandId) {
-        const [b] = await tx
-          .select({
-            id: brands.id,
-            name: brands.name,
-            slug: brands.slug,
-            image: brands.image,
-            logo: brands.image,
-            isActive: brands.isActive,
-          })
-          .from(brands)
-          .where(eq(brands.id, createdProduct.brandId))
-          .limit(1);
-        brandData = b || null;
-      }
-
-      return {
-        ...createdProduct,
-        brand: brandData,
-        variants: createdVariants,
-        images: createdImages,
-        category: categoryData,
-      };
-    });
+      this.handleDbError(error);
+    }
   }
 
   async update(

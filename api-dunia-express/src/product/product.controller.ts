@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -9,17 +10,26 @@ import {
   Post,
   Put,
   Query,
+  UploadedFiles,
   UseFilters,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { mkdirSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import {
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
   ApiOperation,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { Public } from '../common/decorators/public.decorator.js';
+import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { AbilitiesGuard } from '../casl/abilities/abilities.guard.js';
 import { CheckAbilities } from '../casl/decorators/check-abilities.decorator.js';
 import { Action } from '../casl/ability.factory.js';
@@ -67,6 +77,77 @@ export class ProductController {
     return this.productService.findByIdOrSlug(idOrSlug);
   }
 
+  @Post('upload')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiBearerAuth('access-token')
+  @UseGuards(AbilitiesGuard)
+  @CheckAbilities({ action: Action.Manage, subject: 'ecommerce' })
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({
+    summary: 'Upload product images (Requires ecommerce_user or admin role)',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        files: {
+          type: 'array',
+          items: { type: 'string', format: 'binary' },
+        },
+      },
+    },
+  })
+  @UseInterceptors(
+    FilesInterceptor('files', 10, {
+      storage: diskStorage({
+        destination: (_req, _file, cb) => {
+          const uploadDir = join(process.cwd(), 'uploads', 'products');
+          mkdirSync(uploadDir, { recursive: true });
+          cb(null, uploadDir);
+        },
+        filename: (_req, file, cb) => {
+          const ext = extname(file.originalname || '').toLowerCase() || '.jpg';
+          cb(null, `${randomUUID()}${ext}`);
+        },
+      }),
+      fileFilter: (_req, file, cb) => {
+        if (!/^image\/(jpeg|jpg|png|webp|gif|avif)$/.test(file.mimetype)) {
+          return cb(
+            new BadRequestException(
+              'Only image files (jpeg, jpg, png, webp, gif, avif) are allowed',
+            ),
+            false,
+          );
+        }
+        cb(null, true);
+      },
+      limits: {
+        fileSize: 5 * 1024 * 1024, // 5MB per file
+      },
+    }),
+  )
+  uploadImages(
+    @UploadedFiles()
+    files: Array<{
+      filename: string;
+      originalname: string;
+      mimetype: string;
+      size: number;
+    }>,
+  ) {
+    if (!files || files.length === 0) {
+      throw new BadRequestException('At least one image file is required');
+    }
+
+    return files.map((file) => ({
+      url: `/uploads/products/${file.filename}`,
+      filename: file.filename,
+      originalName: file.originalname,
+      mimetype: file.mimetype,
+      size: file.size,
+    }));
+  }
+
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @ApiBearerAuth('access-token')
@@ -95,8 +176,11 @@ export class ProductController {
     status: HttpStatus.FORBIDDEN,
     description: 'Forbidden: User role does not have required permissions',
   })
-  async create(@Body() createProductDto: CreateProductDto) {
-    return this.productService.create(createProductDto);
+  async create(
+    @Body() createProductDto: CreateProductDto,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.productService.create(createProductDto, userId);
   }
 
   @Put(':id')

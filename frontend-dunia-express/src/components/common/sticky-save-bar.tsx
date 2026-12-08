@@ -7,9 +7,11 @@ import { cn } from "@/lib/utils";
 export interface StickySaveBarProps {
   isDirty?: boolean;
   onSave?: () => void;
+  onSaveDraft?: () => void;
   onDiscard?: () => void;
   isSaving?: boolean;
   saveLabel?: string;
+  saveDraftLabel?: string;
   discardLabel?: string;
   message?: string;
   className?: string;
@@ -18,9 +20,11 @@ export interface StickySaveBarProps {
 export function StickySaveBar({
   isDirty = true,
   onSave,
+  onSaveDraft,
   onDiscard,
   isSaving = false,
   saveLabel = "Save",
+  saveDraftLabel = "Save as draft",
   discardLabel = "Discard",
   message = "Unsaved changes",
   className,
@@ -44,6 +48,17 @@ export function StickySaveBar({
             className="h-8 text-neutral-300 hover:bg-neutral-800 hover:text-white"
           >
             {discardLabel}
+          </Button>
+        )}
+        {onSaveDraft && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onSaveDraft}
+            disabled={isSaving}
+            className="h-8 border-neutral-700 bg-transparent text-neutral-200 hover:bg-neutral-800 hover:text-white"
+          >
+            {saveDraftLabel}
           </Button>
         )}
         <Button

@@ -8,16 +8,36 @@ import { Pencil } from "lucide-react";
 export interface ProductSeoCardProps {
   productTitle: string;
   productDescription: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  seoHandle?: string;
+  onSeoTitleChange?: (val: string) => void;
+  onSeoDescriptionChange?: (val: string) => void;
+  onSeoHandleChange?: (val: string) => void;
 }
 
 export function ProductSeoCard({
   productTitle,
   productDescription,
+  seoTitle: controlledSeoTitle,
+  seoDescription: controlledSeoDescription,
+  seoHandle: controlledSeoHandle,
+  onSeoTitleChange,
+  onSeoDescriptionChange,
+  onSeoHandleChange,
 }: ProductSeoCardProps) {
   const [isEditing, setIsEditing] = React.useState(false);
-  const [seoTitle, setSeoTitle] = React.useState("");
-  const [seoDescription, setSeoDescription] = React.useState("");
-  const [seoHandle, setSeoHandle] = React.useState("");
+  const [internalSeoTitle, setInternalSeoTitle] = React.useState("");
+  const [internalSeoDescription, setInternalSeoDescription] = React.useState("");
+  const [internalSeoHandle, setInternalSeoHandle] = React.useState("");
+
+  const seoTitle = controlledSeoTitle ?? internalSeoTitle;
+  const seoDescription = controlledSeoDescription ?? internalSeoDescription;
+  const seoHandle = controlledSeoHandle ?? internalSeoHandle;
+
+  const setSeoTitle = onSeoTitleChange ?? setInternalSeoTitle;
+  const setSeoDescription = onSeoDescriptionChange ?? setInternalSeoDescription;
+  const setSeoHandle = onSeoHandleChange ?? setInternalSeoHandle;
 
   const cleanDescription = (productDescription || "")
     .replace(/<[^>]*>?/gm, "")

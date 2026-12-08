@@ -95,7 +95,7 @@ export function ProductTable({
             <tbody>
               {products.map((p, index) => (
                 <ProductTableRow
-                  key={p.title}
+                  key={p.id || p.title}
                   product={p}
                   isSelected={Boolean(checked[index])}
                   onToggleSelect={() => onToggleOne(index)}

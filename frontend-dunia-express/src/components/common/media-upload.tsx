@@ -10,6 +10,7 @@ export interface MediaItem {
   url: string;
   name?: string;
   size?: string;
+  file?: File;
 }
 
 export interface MediaUploadProps {

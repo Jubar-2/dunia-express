@@ -9,6 +9,7 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
+import { users } from './users.schema.js';
 import { brands } from './brand.schema.js';
 import { setCategory } from './set-category.schema.js';
 import { productVariants } from './product-variants.schema.js';
@@ -20,10 +21,18 @@ export const productStatusEnum = pgEnum('product_status', [
   'ARCHIVED',
 ]);
 
+export const productTypeEnum = pgEnum('product_type', [
+  'DIGITAL',
+  'PHYSICAL',
+]);
+
 export const products = pgTable(
   'products',
   {
     id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }).notNull(),
     title: varchar('title', { length: 255 }).notNull(),
     slug: varchar('slug', { length: 255 }).notNull().unique(),
     description: text('description'),
@@ -33,6 +42,7 @@ export const products = pgTable(
     }).notNull(),
     offerPrice: decimal('offer_price', { precision: 10, scale: 2 }),
     status: productStatusEnum('status').default('DRAFT').notNull(),
+    productType: productTypeEnum('product_type').default('PHYSICAL').notNull(),
     brandId: uuid('brand_id').references(() => brands.id, {
       onDelete: 'set null',
     }),
@@ -57,13 +67,19 @@ export const products = pgTable(
       .notNull(),
   },
   (t) => [
+    index('products_user_id_idx').on(t.userId),
     index('products_slug_idx').on(t.slug),
     index('products_brand_id_idx').on(t.brandId),
     index('products_status_idx').on(t.status),
+    index('products_product_type_idx').on(t.productType),
   ],
 );
 
 export const productsRelations = relations(products, ({ one, many }) => ({
+  user: one(users, {
+    fields: [products.userId],
+    references: [users.id],
+  }),
   brand: one(brands, {
     fields: [products.brandId],
     references: [brands.id],
@@ -76,3 +92,4 @@ export const productsRelations = relations(products, ({ one, many }) => ({
 export type Product = typeof products.$inferSelect;
 export type NewProduct = typeof products.$inferInsert;
 export type ProductStatus = (typeof productStatusEnum.enumValues)[number];
+export type ProductType = (typeof productTypeEnum.enumValues)[number];

@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { INITIAL_COLLECTIONS } from "./_data/mock-collections";
+import { Button } from "@/components/ui/button";
+import { fetchCollections, type ApiCollection, type PaginatedCollectionsResponse } from "./_api/collections.api";
 import { useCollectionSelection } from "./_hooks";
 import { useTableSettings } from "@/hooks/use-table-settings";
 import {
@@ -13,6 +14,7 @@ import {
 import { CollectionHeader } from "./_components/collection-filters/collection-header";
 import { CollectionTableFilter } from "./_components/collection-filters/collection-table-filter";
 import { CollectionTable } from "./_components/collection-table/collection-table";
+import type { Collection } from "./_types";
 
 const COLLECTION_COLUMNS = [
   { key: "title", label: "Title", disableToggle: true },
@@ -37,8 +39,30 @@ const DEFAULT_VISIBLE_COLUMNS = [
   "updatedAt",
 ];
 
+const PAGE_SIZE = 10;
+
+function mapCollection(item: ApiCollection): Collection {
+  const status = item.status.toUpperCase();
+  return {
+    id: item.id,
+    title: item.title,
+    products: item.totalProductNumber ?? 0,
+    conditions: "—",
+    swatch: "bg-neutral-100",
+    status: status === "ACTIVE" ? "Active" : status === "DRAFT" ? "Draft" : "Archived",
+    updatedAt: item.updatedAt ? new Date(item.updatedAt).toLocaleDateString() : "—",
+  };
+}
+
 export default function CollectionsPage() {
   const [searchValue, setSearchValue] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
+  const [page, setPage] = React.useState(1);
+  const [response, setResponse] = React.useState<PaginatedCollectionsResponse | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState("");
+  const [retry, setRetry] = React.useState(0);
+  const activeRequest = React.useRef<AbortController | null>(null);
 
   const {
     visibleColumns,
@@ -54,17 +78,44 @@ export default function CollectionsPage() {
     defaultSort: { field: "title", order: "asc" },
   });
 
-  const filteredAndSortedCollections = React.useMemo(() => {
-    let list = [...INITIAL_COLLECTIONS];
+  React.useEffect(() => {
+    activeRequest.current?.abort();
+    const timer = window.setTimeout(() => {
+      const nextSearch = searchValue.trim();
+      if (nextSearch !== debouncedSearch) {
+        setPage(1);
+        setDebouncedSearch(nextSearch);
+      }
+    }, searchValue ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [searchValue, debouncedSearch]);
 
-    if (searchValue.trim()) {
-      const q = searchValue.toLowerCase();
-      list = list.filter(
-        (c) =>
-          c.title.toLowerCase().includes(q) ||
-          c.conditions.toLowerCase().includes(q)
-      );
-    }
+  React.useEffect(() => {
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    fetchCollections({ page, limit: PAGE_SIZE, search: debouncedSearch, signal: controller.signal })
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setResponse(result);
+          setError("");
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(cause instanceof Error ? cause.message : "Unable to load collections.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => {
+      controller.abort();
+      if (activeRequest.current === controller) activeRequest.current = null;
+    };
+  }, [page, debouncedSearch, retry]);
+
+  const filteredAndSortedCollections = React.useMemo(() => {
+    const list = (response?.data ?? []).map(mapCollection);
 
     if (activeSort?.field) {
       list.sort((a, b) => {
@@ -93,15 +144,13 @@ export default function CollectionsPage() {
     }
 
     return list;
-  }, [searchValue, activeSort]);
+  }, [response, activeSort]);
 
-  const {
-    checked,
-    allChecked,
-    someChecked,
-    toggleAll,
-    toggleOne,
-  } = useCollectionSelection(filteredAndSortedCollections.length);
+  const { setChecked, ...selection } = useCollectionSelection(filteredAndSortedCollections.length);
+  const { checked, allChecked, someChecked, toggleAll, toggleOne } = selection;
+  React.useEffect(() => {
+    setChecked(Array.from({ length: filteredAndSortedCollections.length }, () => false));
+  }, [filteredAndSortedCollections, setChecked]);
 
   return (
     <div className="w-full px-8 py-6">
@@ -110,7 +159,13 @@ export default function CollectionsPage() {
       <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
         <CollectionTableFilter
           searchValue={searchValue}
-          onSearchChange={setSearchValue}
+          onSearchChange={(value) => {
+            if (value.trim() !== debouncedSearch) {
+              setLoading(true);
+              setError("");
+            }
+            setSearchValue(value);
+          }}
           rightSlot={
             <TableColumnSettings
               columns={COLLECTION_COLUMNS}
@@ -130,7 +185,19 @@ export default function CollectionsPage() {
           }
         />
 
-        {filteredAndSortedCollections.length === 0 ? (
+        {loading ? (
+          <div className="space-y-3 p-5" aria-label="Loading collections">
+            {Array.from({ length: 5 }, (_, index) => (
+              <div key={index} className="h-12 animate-pulse rounded bg-neutral-100" />
+            ))}
+          </div>
+        ) : error ? (
+          <AdminEmptyState
+            title="Couldn’t load collections"
+            description={error}
+            primaryAction={{ label: "Retry", onClick: () => { setLoading(true); setRetry((value) => value + 1); } }}
+          />
+        ) : filteredAndSortedCollections.length === 0 ? (
           <AdminEmptyState
             illustration={!searchValue ? <EmptyStateIllustration /> : undefined}
             title={searchValue ? "No collections found" : "Manage your collections"}
@@ -158,6 +225,17 @@ export default function CollectionsPage() {
             onToggleOne={toggleOne}
             showColumn={showColumn}
           />
+        )}
+
+        {!loading && !error && filteredAndSortedCollections.length > 0 && (
+          <div className="flex items-center justify-between border-t border-neutral-200 px-4 py-3 text-xs text-neutral-600">
+            <span>{response?.meta.total ?? filteredAndSortedCollections.length} collections</span>
+            <div className="flex items-center gap-3">
+              <span>Page {response?.meta.page ?? page} of {Math.max(response?.meta.totalPages ?? 1, 1)}</span>
+              <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => { setLoading(true); setPage((value) => Math.max(1, value - 1)); }}>Previous</Button>
+              <Button variant="outline" size="sm" disabled={page >= (response?.meta.totalPages ?? 1) || loading} onClick={() => { setLoading(true); setPage((value) => value + 1); }}>Next</Button>
+            </div>
+          </div>
         )}
       </div>
 

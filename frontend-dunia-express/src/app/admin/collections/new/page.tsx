@@ -1,6 +1,6 @@
 "use client";
 
-import { COLLECTION_ATTRIBUTES } from "../_data/mock-collections";
+import { COLLECTION_ATTRIBUTES } from "../_data/collection-attributes";
 import { useConditionDropdown } from "../_hooks";
 import { CollectionBreadcrumb } from "../_components/collection-form/collection-breadcrumb";
 import { CollectionGeneralCard } from "../_components/collection-form/collection-general-card";

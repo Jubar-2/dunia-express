@@ -71,7 +71,10 @@ export class ProductService {
     return product;
   }
 
-  async create(dto: CreateProductDto): Promise<ProductDetail> {
+  async create(dto: CreateProductDto, userId: string): Promise<ProductDetail> {
+    if (!userId) {
+      throw new BadRequestException('Authenticated user ID is required');
+    }
     let slug = dto.slug?.trim().toLowerCase();
 
     if (!slug) {
@@ -125,13 +128,28 @@ export class ProductService {
       }
     }
 
+    if (dto.collectionIds && dto.collectionIds.length > 0) {
+      const uniqueIds = Array.from(new Set(dto.collectionIds));
+      const foundCollections =
+        await this.productRepository.findCollectionsByIds(uniqueIds);
+      if (foundCollections.length !== uniqueIds.length) {
+        const foundSet = new Set(foundCollections.map((c) => c.id));
+        const missingId = uniqueIds.find((id) => !foundSet.has(id));
+        throw new NotFoundException(
+          `Collection with ID '${missingId}' not found`,
+        );
+      }
+    }
+
     const productData: NewProduct = {
+      userId,
       title: dto.title.trim(),
       slug,
       description: dto.description || null,
       regularPrice: String(dto.regularPrice),
       offerPrice: dto.offerPrice !== undefined ? String(dto.offerPrice) : null,
       status: dto.status || 'DRAFT',
+      productType: dto.productType || 'PHYSICAL',
       brandId: dto.brandId || null,
       metaTitle: dto.metaTitle || null,
       metaDescription: dto.metaDescription || null,
@@ -142,16 +160,13 @@ export class ProductService {
       ogImage: dto.ogImage || null,
     };
 
-    if (dto.categoryId) {
-      return this.productRepository.create(
-        productData,
-        dto.variants,
-        dto.images,
-        dto.categoryId,
-      );
-    }
-
-    return this.productRepository.create(productData, dto.variants, dto.images);
+    return this.productRepository.create(
+      productData,
+      dto.variants,
+      dto.images,
+      dto.categoryId,
+      dto.collectionIds,
+    );
   }
 
   async update(id: string, dto: UpdateProductDto): Promise<ProductDetail> {
@@ -209,6 +224,19 @@ export class ProductService {
       }
     }
 
+    if (dto.collectionIds && dto.collectionIds.length > 0) {
+      const uniqueIds = Array.from(new Set(dto.collectionIds));
+      const foundCollections =
+        await this.productRepository.findCollectionsByIds(uniqueIds);
+      if (foundCollections.length !== uniqueIds.length) {
+        const foundSet = new Set(foundCollections.map((c) => c.id));
+        const missingId = uniqueIds.find((id) => !foundSet.has(id));
+        throw new NotFoundException(
+          `Collection with ID '${missingId}' not found`,
+        );
+      }
+    }
+
     const updateData: Partial<NewProduct> = {};
     if (dto.title !== undefined) updateData.title = dto.title.trim();
     if (slug !== undefined) updateData.slug = slug;
@@ -218,6 +246,7 @@ export class ProductService {
     if (dto.offerPrice !== undefined)
       updateData.offerPrice = String(dto.offerPrice);
     if (dto.status !== undefined) updateData.status = dto.status;
+    if (dto.productType !== undefined) updateData.productType = dto.productType;
     if (dto.brandId !== undefined) updateData.brandId = dto.brandId || null;
     if (dto.metaTitle !== undefined)
       updateData.metaTitle = dto.metaTitle || null;

@@ -53,6 +53,8 @@ const PRODUCT_COLUMNS: Record<string, any> = {
   title: products.title,
   slug: products.slug,
   status: products.status,
+  producttype: products.productType,
+  productType: products.productType,
   regularprice: products.regularPrice,
   regularPrice: products.regularPrice,
   price: products.regularPrice,

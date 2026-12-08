@@ -11,7 +11,9 @@ import {
 } from 'class-validator';
 import {
   PRODUCT_STATUS_VALUES,
+  PRODUCT_TYPE_VALUES,
   type ProductStatusValue,
+  type ProductTypeValue,
 } from './create-product.dto.js';
 
 export const SORT_ORDER_VALUES = ['asc', 'desc'] as const;
@@ -45,6 +47,16 @@ export class QueryProductDto {
   @IsOptional()
   @IsEnum(PRODUCT_STATUS_VALUES)
   status?: ProductStatusValue;
+
+  @ApiPropertyOptional({ enum: PRODUCT_TYPE_VALUES })
+  @IsOptional()
+  @IsEnum(PRODUCT_TYPE_VALUES)
+  productType?: ProductTypeValue;
+
+  @ApiPropertyOptional({ example: 'c66922b9-e4a8-4ce6-9922-a9b0c74f518a' })
+  @IsOptional()
+  @IsUUID('4')
+  userId?: string;
 
   @ApiPropertyOptional({ example: 'c66922b9-e4a8-4ce6-9922-a9b0c74f518a' })
   @IsOptional()

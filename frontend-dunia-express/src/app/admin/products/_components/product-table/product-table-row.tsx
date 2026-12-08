@@ -1,4 +1,5 @@
 import * as React from "react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/common/status-badge";
 import type { Product } from "../../_types";
@@ -36,9 +37,18 @@ export function ProductTableRow({
               product.swatch
             )}
           />
-          <span className="font-medium leading-snug text-neutral-900 hover:underline cursor-pointer">
-            {product.title}
-          </span>
+          {product.id ? (
+            <Link
+              href={`/admin/products/${product.id}`}
+              className="font-medium leading-snug text-neutral-900 hover:underline"
+            >
+              {product.title}
+            </Link>
+          ) : (
+            <span className="font-medium leading-snug text-neutral-900 hover:underline cursor-pointer">
+              {product.title}
+            </span>
+          )}
         </div>
       </td>
 

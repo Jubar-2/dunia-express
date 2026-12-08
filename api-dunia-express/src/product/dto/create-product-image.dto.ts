@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsInt,
@@ -25,6 +25,9 @@ export class CreateProductImageDto {
     description: 'Alternative text for accessibility',
     maxLength: 255,
   })
+  @Transform(({ value }) =>
+    typeof value === 'string' && value.trim() === '' ? undefined : value,
+  )
   @IsOptional()
   @IsString()
   @MaxLength(255)
@@ -55,6 +58,9 @@ export class CreateProductImageDto {
     example: 'd9b2d63d-a233-40e8-b80c-0d32bb398322',
     description: 'Optional associated variant UUID',
   })
+  @Transform(({ value }) =>
+    typeof value === 'string' && value.trim() === '' ? undefined : value,
+  )
   @IsOptional()
   @IsUUID()
   variantId?: string;
