@@ -1,9 +1,13 @@
 import 'dotenv/config';
 import pg from 'pg';
 import net from 'node:net';
+import bcrypt from 'bcrypt';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { seedRolesAndPermissions } from './roll-permission.seed.js';
 import { seedConditionsAttributesAndOperators } from './conditions-attributes-operators.seed.js';
+import { users } from '../schema/users.schema.js';
+import { roll } from '../schema/roll.schema.js';
 
 // Fix Node 20+ Happy Eyeballs / IPv6 ETIMEDOUT bug on dual-stack endpoints (Neon)
 const origConnect = net.Socket.prototype.connect;
@@ -80,6 +84,40 @@ async function runSeed() {
       `   - Operators: ${condResult.operatorsCount} total (${condResult.insertedOperators} newly added)`,
     );
     console.log(`     Operators: ${condResult.operators.join(', ')}`);
+
+    console.log('\n🌱 Seeding default admin user...');
+    const defaultEmail =
+      process.env.DEFAULT_ADMIN_EMAIL || 'admin@duniaexpress.com';
+    const defaultPassword =
+      process.env.DEFAULT_ADMIN_PASSWORD || 'Admin@123456';
+
+    const existingUsers = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, defaultEmail))
+      .limit(1);
+
+    if (existingUsers.length === 0) {
+      const [adminRole] = await db
+        .select({ id: roll.id })
+        .from(roll)
+        .where(eq(roll.name, 'admin'))
+        .limit(1);
+
+      const saltRounds = Number(process.env.SALT_ROUNDS) || 10;
+      const hashedPassword = await bcrypt.hash(defaultPassword, saltRounds);
+
+      await db.insert(users).values({
+        email: defaultEmail,
+        password: hashedPassword,
+        fullName: 'Dunia Express Admin',
+        status: 'active',
+        roll: adminRole?.id ?? null,
+      });
+      console.log(`✅ Default user created: ${defaultEmail}`);
+    } else {
+      console.log(`ℹ️ Default user already exists: ${defaultEmail}`);
+    }
   } catch (error) {
     console.error('❌ Database seeding failed:', error);
     process.exitCode = 1;

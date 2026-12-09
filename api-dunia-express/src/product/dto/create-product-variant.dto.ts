@@ -56,4 +56,41 @@ export class CreateProductVariantDto {
   @IsInt()
   @Min(0)
   quantity?: number = 0;
+
+  @ApiPropertyOptional({
+    example: 45.5,
+    description: 'Acquisition cost for this variant',
+    minimum: 0,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  buyAmount?: number = 0;
+
+  @ApiPropertyOptional({
+    example: 3.25,
+    description: 'Tax amount for this variant',
+    minimum: 0,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  taxAmount?: number = 0;
+
+  @ApiPropertyOptional({
+    example: 'https://cdn.example.com/variant.jpg',
+    description: 'Variant-specific image URL',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  image?: string;
+
+  @ApiPropertyOptional({ example: 'Blue size M front view' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  altText?: string;
 }

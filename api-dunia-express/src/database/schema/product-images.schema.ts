@@ -8,6 +8,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+import { relations } from 'drizzle-orm';
 import { products } from './products.schema.js';
 import { productVariants } from './product-variants.schema.js';
 
@@ -17,10 +18,7 @@ export const productImages = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     productId: uuid('product_id')
       .notNull()
-      .references(() => products.id, { onDelete: 'cascade' }),
-    variantId: uuid('variant_id').references(() => productVariants.id, {
-      onDelete: 'cascade',
-    }),
+      .references(() => products.id, { onDelete: 'cascade' }),    
     url: text('url').notNull(),
     altText: varchar('alt_text', { length: 255 }),
     isThumbnail: boolean('is_thumbnail').default(false).notNull(),
@@ -30,11 +28,17 @@ export const productImages = pgTable(
       .notNull(),
   },
   (t) => [
-    index('product_images_product_id_idx').on(t.productId),
-    index('product_images_variant_id_idx').on(t.variantId),
+    index('product_images_product_id_idx').on(t.productId),    
     index('product_images_is_thumbnail_idx').on(t.isThumbnail),
   ],
 );
+
+export const productImagesRelations = relations(productImages, ({ one }) => ({
+  product: one(products, {
+    fields: [productImages.productId],
+    references: [products.id],
+  }),
+}));
 
 export type ProductImage = typeof productImages.$inferSelect;
 export type NewProductImage = typeof productImages.$inferInsert;

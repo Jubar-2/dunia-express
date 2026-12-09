@@ -13,6 +13,13 @@ export interface ProductVariantInput {
   label?: string;
 }
 
+export const PRODUCT_WEIGHT_UNITS = [
+  { value: "kg", label: "kg" },
+  { value: "g", label: "g" },
+  { value: "lb", label: "lb" },
+  { value: "oz", label: "oz" },
+] as const;
+
 export interface ProductFormValues {
   title: string;
   description: string;
@@ -21,6 +28,11 @@ export interface ProductFormValues {
   price: string;
   compareAtPrice: string;
   costPerItem: string;
+  unitPriceEnabled: boolean;
+  unitPriceTotalAmount: string;
+  unitPriceTotalUnit: string;
+  unitPriceBaseMeasureAmount: string;
+  unitPriceUnit: string;
   chargeTax: boolean;
   inventoryTracked: boolean;
   sellOutOfStock: boolean;
@@ -54,6 +66,11 @@ export const INITIAL_PRODUCT_FORM_VALUES: ProductFormValues = {
   price: "",
   compareAtPrice: "",
   costPerItem: "",
+  unitPriceEnabled: false,
+  unitPriceTotalAmount: "",
+  unitPriceTotalUnit: "g",
+  unitPriceBaseMeasureAmount: "1",
+  unitPriceUnit: "kg",
   chargeTax: true,
   inventoryTracked: true,
   sellOutOfStock: false,

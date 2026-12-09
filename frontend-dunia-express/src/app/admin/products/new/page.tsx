@@ -19,10 +19,10 @@ import {
   ProductStatusCard,
   ProductPublishingCard,
   ProductOrganizationCard,
-  ProductTemplateCard,
 } from "../_components";
 import {
   INITIAL_PRODUCT_FORM_VALUES,
+  PRODUCT_WEIGHT_UNITS,
   type ProductFormValues,
 } from "../_types";
 import {
@@ -128,6 +128,24 @@ export default function NewProductPage() {
       } else if (!Number.isNaN(parsedPrice) && parsedCompare < parsedPrice) {
         errors.compareAtPrice =
           "Compare-at price must be greater than or equal to Price";
+      }
+    }
+
+    if (form.unitPriceEnabled) {
+      const totalAmount = Number(form.unitPriceTotalAmount);
+      if (!form.unitPriceTotalAmount.trim() || !Number.isFinite(totalAmount) || totalAmount <= 0) {
+        errors.unitPriceTotalAmount = "Total amount must be a positive number";
+      }
+
+      const baseMeasureAmount = Number(form.unitPriceBaseMeasureAmount);
+      if (!form.unitPriceBaseMeasureAmount.trim() || !Number.isFinite(baseMeasureAmount) || baseMeasureAmount <= 0) {
+        errors.unitPriceBaseMeasureAmount = "Base measure must be a positive number";
+      }
+      if (!PRODUCT_WEIGHT_UNITS.some((unit) => unit.value === form.unitPriceUnit)) {
+        errors.unitPriceBaseMeasureAmount = "Select a valid base measure unit";
+      }
+      if (!PRODUCT_WEIGHT_UNITS.some((unit) => unit.value === form.unitPriceTotalUnit)) {
+        errors.unitPriceTotalAmount = "Select a valid total amount unit";
       }
     }
 
@@ -382,12 +400,24 @@ export default function NewProductPage() {
             price={form.price}
             compareAtPrice={form.compareAtPrice}
             costPerItem={form.costPerItem}
+            unitPriceEnabled={form.unitPriceEnabled}
+            unitPriceTotalAmount={form.unitPriceTotalAmount}
+            unitPriceTotalUnit={form.unitPriceTotalUnit}
+            unitPriceBaseMeasureAmount={form.unitPriceBaseMeasureAmount}
+            unitPriceUnit={form.unitPriceUnit}
             chargeTax={form.chargeTax}
             priceError={fieldErrors.price}
             compareAtPriceError={fieldErrors.compareAtPrice}
+            unitPriceTotalAmountError={fieldErrors.unitPriceTotalAmount}
+            unitPriceBaseMeasureAmountError={fieldErrors.unitPriceBaseMeasureAmount}
             onPriceChange={(v) => updateField("price", v)}
             onCompareAtPriceChange={(v) => updateField("compareAtPrice", v)}
             onCostPerItemChange={(v) => updateField("costPerItem", v)}
+            onUnitPriceEnabledChange={(enabled) => updateField("unitPriceEnabled", enabled)}
+            onUnitPriceTotalAmountChange={(v) => updateField("unitPriceTotalAmount", v)}
+            onUnitPriceTotalUnitChange={(v) => updateField("unitPriceTotalUnit", v)}
+            onUnitPriceBaseMeasureAmountChange={(v) => updateField("unitPriceBaseMeasureAmount", v)}
+            onUnitPriceUnitChange={(v) => updateField("unitPriceUnit", v)}
             onChargeTaxChange={(v) => updateField("chargeTax", v)}
           />
 
@@ -477,10 +507,10 @@ export default function NewProductPage() {
             }
           />
 
-          <ProductTemplateCard
+          {/* <ProductTemplateCard
             themeTemplate={form.themeTemplate}
             onThemeTemplateChange={(v) => updateField("themeTemplate", v)}
-          />
+          /> */}
         </div>
       </div>
 

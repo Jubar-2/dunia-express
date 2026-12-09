@@ -94,11 +94,7 @@ export class ProductService {
       }
     }
 
-    if (dto.offerPrice !== undefined && dto.offerPrice > dto.regularPrice) {
-      throw new BadRequestException(
-        'Offer price cannot be greater than regular price',
-      );
-    }
+    
 
     if (dto.variants && dto.variants.length > 0) {
       const skus = dto.variants.map((v) => v.sku.trim().toUpperCase());
@@ -146,8 +142,6 @@ export class ProductService {
       title: dto.title.trim(),
       slug,
       description: dto.description || null,
-      regularPrice: String(dto.regularPrice),
-      offerPrice: dto.offerPrice !== undefined ? String(dto.offerPrice) : null,
       status: dto.status || 'DRAFT',
       productType: dto.productType || 'PHYSICAL',
       brandId: dto.brandId || null,
@@ -166,6 +160,7 @@ export class ProductService {
       dto.images,
       dto.categoryId,
       dto.collectionIds,
+      dto.tags,
     );
   }
 
@@ -185,27 +180,7 @@ export class ProductService {
       }
     }
 
-    const regularPrice =
-      dto.regularPrice !== undefined
-        ? dto.regularPrice
-        : Number(existing.regularPrice);
-
-    const offerPrice =
-      dto.offerPrice !== undefined
-        ? dto.offerPrice
-        : existing.offerPrice !== null
-          ? Number(existing.offerPrice)
-          : undefined;
-
-    if (
-      offerPrice !== undefined &&
-      regularPrice !== undefined &&
-      offerPrice > regularPrice
-    ) {
-      throw new BadRequestException(
-        'Offer price cannot be greater than regular price',
-      );
-    }
+  
 
     if (dto.variants && dto.variants.length > 0) {
       const skus = dto.variants.map((v) => v.sku.trim().toUpperCase());
@@ -240,11 +215,7 @@ export class ProductService {
     const updateData: Partial<NewProduct> = {};
     if (dto.title !== undefined) updateData.title = dto.title.trim();
     if (slug !== undefined) updateData.slug = slug;
-    if (dto.description !== undefined) updateData.description = dto.description;
-    if (dto.regularPrice !== undefined)
-      updateData.regularPrice = String(dto.regularPrice);
-    if (dto.offerPrice !== undefined)
-      updateData.offerPrice = String(dto.offerPrice);
+    if (dto.description !== undefined) updateData.description = dto.description;   
     if (dto.status !== undefined) updateData.status = dto.status;
     if (dto.productType !== undefined) updateData.productType = dto.productType;
     if (dto.brandId !== undefined) updateData.brandId = dto.brandId || null;
@@ -266,6 +237,7 @@ export class ProductService {
       updateData,
       dto.variants,
       dto.images,
+      dto.tags,
     );
 
     if (!updated) {

@@ -9,6 +9,9 @@ import {
 import { relations } from 'drizzle-orm';
 import { products } from './products.schema.js';
 import { productVariantAttributeValues } from './product-variant-attribute-values.schema.js';
+import { price } from './price.schema.js';
+import { productCosting } from './product-costing.schema.js';
+import { productVariantImage } from './product-variant-image.schema.js';
 
 export const productVariants = pgTable(
   'product_variants',
@@ -18,16 +21,15 @@ export const productVariants = pgTable(
       .notNull()
       .references(() => products.id, { onDelete: 'cascade' }),
     sku: varchar('sku', { length: 100 }).notNull().unique(),
-    price: numeric('price', { precision: 12, scale: 2 }).notNull(),
-    compareAtPrice: numeric('compare_at_price', {
-      precision: 12,
-      scale: 2,
-    }),
+    priceId: uuid('price_id')
+      .notNull()
+      .references(() => price.id, { onDelete: 'restrict' }),
     quantity: integer('quantity').default(0).notNull(),
   },
   (t) => [
     index('product_variants_product_id_idx').on(t.productId),
     index('product_variants_sku_idx').on(t.sku),
+    index('product_variants_price_id_idx').on(t.priceId),
   ],
 );
 
@@ -38,6 +40,12 @@ export const productVariantsRelations = relations(
       fields: [productVariants.productId],
       references: [products.id],
     }),
+    price: one(price, {
+      fields: [productVariants.priceId],
+      references: [price.id],
+    }),
+    costing: one(productCosting),
+    image: one(productVariantImage),
     attributeValues: many(productVariantAttributeValues),
   }),
 );

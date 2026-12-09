@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { UploadCloud, X } from "lucide-react";
+import { Plus, UploadCloud, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -23,30 +23,33 @@ export interface MediaUploadProps {
   className?: string;
 }
 
+function isVideo(item: MediaItem): boolean {
+  return Boolean(
+    item.file?.type.startsWith("video/") ||
+      /\.(mp4|mov|webm|ogg)(\?.*)?$/i.test(item.url),
+  );
+}
+
 export function MediaUpload({
   items = [],
   onUpload,
   onSelectExisting,
   onRemoveItem,
   accept = "image/*,video/*",
-  hint = "Accepts images, videos, or 3D models",
   className,
 }: MediaUploadProps) {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = React.useState(false);
 
-  function handleDrop(e: React.DragEvent) {
-    e.preventDefault();
+  function handleDrop(event: React.DragEvent<HTMLDivElement>) {
+    event.preventDefault();
     setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      onUpload?.(e.dataTransfer.files);
-    }
+    if (event.dataTransfer.files.length > 0) onUpload?.(event.dataTransfer.files);
   }
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    if (e.target.files && e.target.files.length > 0) {
-      onUpload?.(e.target.files);
-    }
+  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    if (event.target.files?.length) onUpload?.(event.target.files);
+    event.target.value = "";
   }
 
   return (
@@ -58,76 +61,122 @@ export function MediaUpload({
         accept={accept}
         onChange={handleFileChange}
         className="hidden"
+        aria-label="Upload product media"
       />
 
       <div
-        onDragOver={(e) => {
-          e.preventDefault();
+        onDragOver={(event) => {
+          event.preventDefault();
           setIsDragging(true);
         }}
-        onDragLeave={() => setIsDragging(false)}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setIsDragging(false);
+          }
+        }}
         onDrop={handleDrop}
         className={cn(
-          "flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed py-8 px-4 text-center transition-colors",
-          isDragging
-            ? "border-neutral-900 bg-neutral-50"
-            : "border-neutral-300 hover:border-neutral-400 bg-white"
+          items.length === 0
+            ? "flex min-h-40 w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-6 text-center transition-colors"
+            : "flex max-w-full items-start gap-2 overflow-x-auto pb-1",
+          items.length === 0 && (isDragging ? "border-neutral-900 bg-neutral-50" : "border-neutral-300 bg-white hover:border-neutral-400"),
+          items.length > 0 && isDragging && "rounded-lg bg-neutral-50",
         )}
       >
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-neutral-100 text-neutral-600 mb-1">
-          <UploadCloud className="h-5 w-5" />
-        </div>
+        {items.length === 0 ? (
+          <>
+            <div className="mb-1 flex h-10 w-10 items-center justify-center rounded-full bg-neutral-100 text-neutral-600">
+              <UploadCloud className="h-5 w-5" />
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => fileInputRef.current?.click()}
+                className="h-8 border-neutral-300 text-neutral-700 font-medium"
+              >
+                Upload new
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={onSelectExisting}
+                disabled={!onSelectExisting}
+                className="h-8 text-neutral-700 hover:bg-neutral-100"
+              >
+                Select existing
+              </Button>
+            </div>
+            <p className="mt-1 text-xs text-neutral-400">Accepts images </p>
+          </>
+        ) : (
+          <>
+            {items.map((item, index) => (
+              <div
+                key={item.id}
+                className={cn(
+                  "group relative shrink-0 overflow-hidden rounded-lg border border-neutral-300 bg-neutral-50",
+                  index === 0 ? "h-56 w-56 sm:h-60 sm:w-60" : "h-24 w-24 sm:h-28 sm:w-28",
+                  isDragging && "border-neutral-500",
+                )}
+              >
+                {isVideo(item) ? (
+                  <video
+                    src={item.url}
+                    muted
+                    playsInline
+                    className="h-full w-full object-cover"
+                    aria-label={item.name || "Product video"}
+                  />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={item.url}
+                    alt={item.name || `Product media ${index + 1}`}
+                    className="h-full w-full object-contain"
+                  />
+                )}
+                {onRemoveItem && (
+                  <button
+                    type="button"
+                    onClick={() => onRemoveItem(item.id)}
+                    className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-neutral-900/75 text-white opacity-0 shadow-sm transition-opacity hover:bg-neutral-900 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white group-hover:opacity-100"
+                    aria-label={`Remove ${item.name || `media ${index + 1}`}`}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            ))}
 
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => fileInputRef.current?.click()}
-            className="h-8 border-neutral-300 text-neutral-700 font-medium"
-          >
-            Upload new
-          </Button>
-          {onSelectExisting && (
-            <Button
+            <button
               type="button"
-              variant="ghost"
-              onClick={onSelectExisting}
-              className="h-8 text-neutral-700 hover:bg-neutral-100"
+              onClick={() => fileInputRef.current?.click()}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setIsDragging(true);
+              }}
+              className={cn(
+                "flex h-24 w-24 shrink-0 items-center justify-center rounded-lg border border-dashed border-neutral-300 bg-neutral-50 text-neutral-700 transition-colors hover:border-neutral-400 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 sm:h-28 sm:w-28",
+                isDragging && "border-neutral-700 bg-neutral-100",
+              )}
+              aria-label="Add product media"
+              title="Add media"
             >
-              Select existing
-            </Button>
-          )}
-        </div>
-
-        {hint && <p className="text-xs text-neutral-400 mt-1">{hint}</p>}
+              <Plus className="h-5 w-5" />
+            </button>
+          </>
+        )}
       </div>
 
-      {items.length > 0 && (
-        <div className="grid grid-cols-4 sm:grid-cols-5 gap-3 pt-2">
-          {items.map((item) => (
-            <div
-              key={item.id}
-              className="group relative aspect-square overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={item.url}
-                alt={item.name || "Media"}
-                className="h-full w-full object-cover"
-              />
-              {onRemoveItem && (
-                <button
-                  type="button"
-                  onClick={() => onRemoveItem(item.id)}
-                  className="absolute top-1 right-1 rounded-full bg-neutral-900/70 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-neutral-900"
-                  aria-label="Remove media"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
+      {items.length > 0 && onSelectExisting && (
+        <button
+          type="button"
+          onClick={onSelectExisting}
+          className="text-xs font-medium text-neutral-600 underline-offset-2 hover:text-neutral-900 hover:underline"
+        >
+          Select existing
+        </button>
       )}
     </div>
   );

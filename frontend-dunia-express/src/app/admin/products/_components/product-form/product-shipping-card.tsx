@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ChevronDown, Info } from "lucide-react";
+import { PRODUCT_WEIGHT_UNITS } from "../../_types";
 
 export interface ProductShippingCardProps {
   isPhysicalProduct: boolean;
@@ -69,7 +70,7 @@ export function ProductShippingCard({
               }
             >
               <Select value={packageType} onValueChange={(val) => onPackageTypeChange(val || "default")}>
-                <SelectTrigger className="border-neutral-300">
+                <SelectTrigger className="w-full border-neutral-300">
                   <SelectValue placeholder="Select package" />
                 </SelectTrigger>
                 <SelectContent>
@@ -94,10 +95,9 @@ export function ProductShippingCard({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="kg">kg</SelectItem>
-                    <SelectItem value="g">g</SelectItem>
-                    <SelectItem value="lb">lb</SelectItem>
-                    <SelectItem value="oz">oz</SelectItem>
+                    {PRODUCT_WEIGHT_UNITS.map((unit) => (
+                      <SelectItem key={unit.value} value={unit.value}>{unit.label}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

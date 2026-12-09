@@ -136,6 +136,17 @@ export class CreateProductDto {
   collectionIds?: string[];
 
   @ApiPropertyOptional({
+    type: [String],
+    example: ['running', 'sneakers'],
+    description: 'List of tag values or existing tagList UUIDs',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true, message: 'Each tag must be a string' })
+  @MaxLength(255, { each: true })
+  tags?: string[];
+
+  @ApiPropertyOptional({
     type: [CreateProductVariantDto],
     description: 'List of product SKU variants',
   })

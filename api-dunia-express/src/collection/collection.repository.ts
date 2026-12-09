@@ -35,6 +35,7 @@ import {
 } from '../database/schema/conditions-operator.schema.js';
 import { products, type Product } from '../database/schema/products.schema.js';
 import { productVariants } from '../database/schema/product-variants.schema.js';
+import { price } from '../database/schema/price.schema.js';
 import { collectionProducts } from '../database/schema/collection-products.schema.js';
 import { setCategory } from '../database/schema/set-category.schema.js';
 import { brands } from '../database/schema/brand.schema.js';
@@ -80,7 +81,7 @@ const VARIANT_COLUMNS: Record<string, any> = {
   sku: productVariants.sku,
   varianttitle: productVariants.sku,
   variantTitle: productVariants.sku,
-  price: productVariants.price,
+  price: price.regularPrice,
   compareatprice: productVariants.compareAtPrice,
   compareAtPrice: productVariants.compareAtPrice,
   quantity: productVariants.quantity,
@@ -235,7 +236,10 @@ export class CollectionRepository {
         }
       }
 
-      const fullDetail = await this.findCollectionById(createdCollection.id, tx);
+      const fullDetail = await this.findCollectionById(
+        createdCollection.id,
+        tx,
+      );
       return fullDetail!;
     });
   }
@@ -267,7 +271,10 @@ export class CollectionRepository {
     if (query?.search && query.search.trim()) {
       const term = `%${query.search.trim()}%`;
       conditionsList.push(
-        or(ilike(collections.title, term), ilike(collections.description, term))!,
+        or(
+          ilike(collections.title, term),
+          ilike(collections.description, term),
+        )!,
       );
     }
 
@@ -480,7 +487,8 @@ export class CollectionRepository {
 
       // 2. Partial updates to collection fields
       const fieldsToUpdate: Record<string, any> = {};
-      if (updateData.title !== undefined) fieldsToUpdate.title = updateData.title.trim();
+      if (updateData.title !== undefined)
+        fieldsToUpdate.title = updateData.title.trim();
       if (updateData.description !== undefined)
         fieldsToUpdate.description = updateData.description?.trim() ?? null;
       if (updateData.thumbnail !== undefined)
@@ -723,6 +731,7 @@ export class CollectionRepository {
           this.db
             .select({ id: productVariants.id })
             .from(productVariants)
+            .innerJoin(price, eq(productVariants.priceId, price.id))
             .where(
               and(
                 eq(productVariants.productId, products.id),

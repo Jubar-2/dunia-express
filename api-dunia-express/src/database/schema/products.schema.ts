@@ -1,6 +1,6 @@
 import {
-  decimal,
   index,
+  decimal,
   pgEnum,
   pgTable,
   text,
@@ -13,7 +13,9 @@ import { users } from './users.schema.js';
 import { brands } from './brand.schema.js';
 import { setCategory } from './set-category.schema.js';
 import { productVariants } from './product-variants.schema.js';
+import { productImages } from './product-images.schema.js';
 import { collectionProducts } from './collection-products.schema.js';
+import { tag } from './tag.schema.js';
 
 export const productStatusEnum = pgEnum('product_status', [
   'ACTIVE',
@@ -21,26 +23,20 @@ export const productStatusEnum = pgEnum('product_status', [
   'ARCHIVED',
 ]);
 
-export const productTypeEnum = pgEnum('product_type', [
-  'DIGITAL',
-  'PHYSICAL',
-]);
+export const productTypeEnum = pgEnum('product_type', ['DIGITAL', 'PHYSICAL']);
 
 export const products = pgTable(
   'products',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    userId: uuid('user_id').references(() => users.id, {
-      onDelete: 'set null',
-    }).notNull(),
+    userId: uuid('user_id')
+      .references(() => users.id, {
+        onDelete: 'set null',
+      })
+      .notNull(),
     title: varchar('title', { length: 255 }).notNull(),
     slug: varchar('slug', { length: 255 }).notNull().unique(),
     description: text('description'),
-    regularPrice: decimal('regular_price', {
-      precision: 10,
-      scale: 2,
-    }).notNull(),
-    offerPrice: decimal('offer_price', { precision: 10, scale: 2 }),
     status: productStatusEnum('status').default('DRAFT').notNull(),
     productType: productTypeEnum('product_type').default('PHYSICAL').notNull(),
     brandId: uuid('brand_id').references(() => brands.id, {
@@ -86,7 +82,9 @@ export const productsRelations = relations(products, ({ one, many }) => ({
   }),
   setCategories: many(setCategory),
   variants: many(productVariants),
+  images: many(productImages),
   collectionProducts: many(collectionProducts),
+  tags: many(tag),
 }));
 
 export type Product = typeof products.$inferSelect;
