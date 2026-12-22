@@ -27,9 +27,18 @@ import {
   products,
   productVariants,
   productImages,
+  inventory,
+  DEFAULT_LOCATION_ID,
+  locations,
   price,
   productCosting,
   productVariantImage,
+  unitPrice,
+  unit,
+  subUnit,
+  productVariantAttributeValues,
+  variantAttributes,
+  variantAttributeValues,
   setCategory,
   tag,
   tagList,
@@ -50,22 +59,46 @@ export interface ProductDetail extends Product {
   brand?: {
     id: string;
     name: string;
-    slug?: string;
-    image?: string | null;
     logo?: string | null;
-    isActive?: boolean;
+    siteUrl?: string | null;
+    status?: string;
+    featured?: string;
   } | null;
   variants: ProductVariantResponse[];
   images: ProductImage[];
   category?: Category | null;
   collections?: Collection[];
   tags?: TagList[];
+  options?: ProductOptionResponse[];
 }
 
 export interface ProductVariantResponse extends ProductVariant {
   price: string;
+  compareAtPrice?: string | null;
+  taxAmount?: string;
   image: string | null;
   altText: string | null;
+  onHand?: number;
+  locationId?: string;
+  inventory?: Array<{
+    locationId: string;
+    onHand: number;
+    available: number;
+    committed: number;
+    unavailable: number;
+  }>;
+  optionValues?: Array<{ name: string; value: string }>;
+  unitPrice?: {
+    totalAmount: string;
+    baseMeasureAmount: string;
+    unit: string;
+    subUnit: string;
+  } | null;
+}
+
+export interface ProductOptionResponse {
+  name: string;
+  values: string[];
 }
 
 @Injectable()
@@ -73,6 +106,44 @@ export class ProductRepository {
   private readonly logger = new Logger(ProductRepository.name);
 
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+
+  async findTags(search = ''): Promise<TagList[]> {
+    const term = search.trim();
+    return this.db
+      .select()
+      .from(tagList)
+      .where(term ? ilike(tagList.value, `%${term}%`) : undefined)
+      .orderBy(asc(tagList.value));
+  }
+
+  async findOrCreateTag(rawValue: string): Promise<TagList> {
+    const value = rawValue.trim();
+    const existing = await this.db
+      .select()
+      .from(tagList)
+      .where(sql`lower(${tagList.value}) = lower(${value})`)
+      .limit(1);
+    if (existing[0]) return existing[0];
+
+    try {
+      const inserted = await this.db
+        .insert(tagList)
+        .values({ value })
+        .onConflictDoNothing({ target: tagList.value })
+        .returning();
+      if (inserted[0]) return inserted[0];
+    } catch (error) {
+      this.handleDbError(error);
+    }
+
+    const raced = await this.db
+      .select()
+      .from(tagList)
+      .where(sql`lower(${tagList.value}) = lower(${value})`)
+      .limit(1);
+    if (raced[0]) return raced[0];
+    throw new InternalServerErrorException('Could not create tag');
+  }
 
   private async loadVariants(
     productId: string,
@@ -82,6 +153,7 @@ export class ProductRepository {
       .select({
         variant: productVariants,
         price: price.regularPrice,
+        compareAtPrice: price.compareAtPrice,
         image: productVariantImage,
       })
       .from(productVariants)
@@ -91,11 +163,119 @@ export class ProductRepository {
         eq(productVariantImage.variantId, productVariants.id),
       )
       .where(eq(productVariants.productId, productId));
-    return rows.map(({ variant, price: sellingPrice, image }) => ({
-      ...variant,
-      price: sellingPrice ?? '0',
-      image: image?.image ?? null,
-      altText: image?.altText ?? null,
+    if (rows.length === 0) return [];
+
+    const variantIds = rows.map(({ variant }) => variant.id);
+    const costingRows = await client
+      .select({
+        id: productCosting.id,
+        priceId: productCosting.priceId,
+        taxAmount: productCosting.taxAmount,
+        productVariantId: productCosting.productVariantId,
+      })
+      .from(productCosting)
+      .where(inArray(productCosting.productVariantId, variantIds));
+    const inventoryRows = await client
+      .select()
+      .from(inventory)
+      .where(inArray(inventory.variantId, variantIds));
+    const optionRows = await client
+      .select({
+        variantId: productVariantAttributeValues.productVariantId,
+        name: variantAttributes.name,
+        value: variantAttributeValues.value,
+      })
+      .from(productVariantAttributeValues)
+      .innerJoin(
+        variantAttributeValues,
+        eq(
+          productVariantAttributeValues.attributeValueId,
+          variantAttributeValues.id,
+        ),
+      )
+      .innerJoin(
+        variantAttributes,
+        eq(variantAttributeValues.attributeId, variantAttributes.id),
+      )
+      .where(inArray(productVariantAttributeValues.productVariantId, variantIds));
+    const priceIds = rows
+      .map(({ variant }) => variant.priceId)
+      .filter((id): id is string => Boolean(id));
+    const unitPriceRows = await client
+      .select({
+        priceId: unitPrice.priceId,
+        totalAmount: unitPrice.totalAmount,
+        baseMeasureAmount: unitPrice.baseMeasureAmount,
+        unit: unit.name,
+        subUnit: subUnit.name,
+      })
+      .from(unitPrice)
+      .innerJoin(unit, eq(unitPrice.unitId, unit.id))
+      .innerJoin(subUnit, eq(unitPrice.subUnitId, subUnit.id))
+      .where(inArray(unitPrice.priceId, priceIds));
+    const costingByVariant = new Map(
+      costingRows.map((row) => [row.productVariantId, row]),
+    );
+    const inventoryByVariant = new Map<
+      string,
+      (typeof inventoryRows)[number][]
+    >();
+    for (const row of inventoryRows) {
+      const current = inventoryByVariant.get(row.variantId) ?? [];
+      current.push(row);
+      inventoryByVariant.set(row.variantId, current);
+    }
+    const optionsByVariant = new Map<
+      string,
+      Array<{ name: string; value: string }>
+    >();
+    for (const row of optionRows) {
+      const current = optionsByVariant.get(row.variantId) ?? [];
+      current.push({ name: row.name, value: row.value });
+      optionsByVariant.set(row.variantId, current);
+    }
+    const unitPriceByPriceId = new Map(
+      unitPriceRows.map((row) => [row.priceId, row]),
+    );
+
+    return rows.map(({ variant, price: sellingPrice, compareAtPrice, image }) => {
+      const stock = inventoryByVariant.get(variant.id) ?? [];
+      return {
+        ...variant,
+        price: sellingPrice ?? '0',
+        compareAtPrice: compareAtPrice ?? null,
+        taxAmount: costingByVariant.get(variant.id)?.taxAmount ?? '0',
+        image: image?.image ?? null,
+        altText: image?.altText ?? null,
+        onHand: stock[0]?.onHand,
+        locationId: stock[0]?.locationId,
+        inventory: stock.map((row) => ({
+          locationId: row.locationId,
+          onHand: row.onHand,
+          available: row.available,
+          committed: row.committed,
+          unavailable: row.unavailable,
+        })),
+        optionValues: optionsByVariant.get(variant.id) ?? [],
+        unitPrice: unitPriceByPriceId.get(variant.priceId) ?? null,
+      };
+    });
+  }
+
+  private getProductOptions(
+    variants: ProductVariantResponse[],
+  ): ProductOptionResponse[] {
+    const grouped = new Map<string, Set<string>>();
+    for (const variant of variants) {
+      for (const option of variant.optionValues ?? []) {
+        const values = grouped.get(option.name) ?? new Set<string>();
+        values.add(option.value);
+        grouped.set(option.name, values);
+      }
+    }
+    return Array.from(grouped, ([name, values]) => ({
+      name,
+      values: Array.from(values),
     }));
   }
 
@@ -167,9 +347,15 @@ export class ProductRepository {
 
     if (query.search && query.search.trim()) {
       const term = `%${query.search.trim()}%`;
-      conditions.push(
-        or(ilike(products.title, term), ilike(products.description, term)),
-      );
+      const exactId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(query.search.trim())
+        ? eq(products.id, query.search.trim())
+        : undefined;
+      conditions.push(or(
+        ilike(products.title, term),
+        ilike(products.description, term),
+        sql`exists (select 1 from product_variants pv where pv.product_id = ${products.id} and pv.sku ilike ${term})`,
+        exactId,
+      ));
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -188,7 +374,7 @@ export class ProductRepository {
     if (query.sortBy === 'title') {
       orderColumn = products.title as any;
     } else if (query.sortBy === 'regularPrice') {
-      orderColumn = products.regularPrice as any;
+      orderColumn = products.createdAt;
     } else if (query.sortBy === 'updatedAt') {
       orderColumn = products.updatedAt as any;
     } else if (query.sortBy === 'productType') {
@@ -201,10 +387,10 @@ export class ProductRepository {
         brand: {
           id: brands.id,
           name: brands.name,
-          slug: brands.slug,
-          image: brands.image,
-          logo: brands.image,
-          isActive: brands.isActive,
+          logo: brands.logo,
+          siteUrl: brands.siteUrl,
+          status: brands.status,
+          featured: brands.featured,
         },
       })
       .from(products)
@@ -225,6 +411,7 @@ export class ProductRepository {
       .select({
         variant: productVariants,
         price: price.regularPrice,
+        compareAtPrice: price.compareAtPrice,
         image: productVariantImage,
       })
       .from(productVariants)
@@ -268,6 +455,7 @@ export class ProductRepository {
       list.push({
         ...row.variant,
         price: row.price ?? '0',
+        compareAtPrice: row.compareAtPrice ?? null,
         image: row.image?.image ?? null,
         altText: row.image?.altText ?? null,
       });
@@ -297,7 +485,9 @@ export class ProductRepository {
 
     const items: ProductDetail[] = productRows.map((row) => ({
       ...row.product,
-      brand: row.brand?.id ? row.brand : null,
+      brand: row.brand?.id
+        ? row.brand
+        : null,
       variants: variantsByProductId.get(row.product.id) || [],
       images: imagesByProductId.get(row.product.id) || [],
       category: categoryByProductId.get(row.product.id) || null,
@@ -316,10 +506,10 @@ export class ProductRepository {
         brand: {
           id: brands.id,
           name: brands.name,
-          slug: brands.slug,
-          image: brands.image,
-          logo: brands.image,
-          isActive: brands.isActive,
+          logo: brands.logo,
+          siteUrl: brands.siteUrl,
+          status: brands.status,
+          featured: brands.featured,
         },
       })
       .from(products)
@@ -371,6 +561,7 @@ export class ProductRepository {
       category: catRow?.category || null,
       collections: colRows.map((c) => c.collection),
       tags: tagRows.map((t) => t.tag),
+      options: this.getProductOptions(variants),
     };
   }
 
@@ -386,10 +577,10 @@ export class ProductRepository {
         brand: {
           id: brands.id,
           name: brands.name,
-          slug: brands.slug,
-          image: brands.image,
-          logo: brands.image,
-          isActive: brands.isActive,
+          logo: brands.logo,
+          siteUrl: brands.siteUrl,
+          status: brands.status,
+          featured: brands.featured,
         },
       })
       .from(products)
@@ -429,11 +620,14 @@ export class ProductRepository {
 
     return {
       ...row.product,
-      brand: row.brand?.id ? row.brand : null,
+      brand: row.brand?.id
+        ? row.brand
+        : null,
       variants,
       images,
       category: catRow?.category || null,
       collections: colRows.map((c) => c.collection),
+      options: this.getProductOptions(variants),
     };
   }
 
@@ -489,12 +683,14 @@ export class ProductRepository {
       if (uuidRegex.test(trimmed)) {
         tagIds.push(trimmed);
       } else {
-        normalizedValues.push(trimmed.toLowerCase());
+        normalizedValues.push(trimmed);
       }
     }
 
     const uniqueIds = Array.from(new Set(tagIds));
-    const uniqueValues = Array.from(new Set(normalizedValues));
+    const uniqueValues = Array.from(
+      new Map(normalizedValues.map((value) => [value.toLowerCase(), value])).values(),
+    );
     const resolvedTags: TagList[] = [];
 
     if (uniqueIds.length > 0) {
@@ -514,11 +710,17 @@ export class ProductRepository {
       const existingByValue = await tx
         .select()
         .from(tagList)
-        .where(inArray(tagList.value, uniqueValues));
-      resolvedTags.push(...existingByValue);
+        .where(sql`lower(${tagList.value}) in (${sql.join(uniqueValues.map((value) => sql`lower(${value})`), sql`, `)})`);
+      const existingByNormalizedValue = new Set<string>();
+      for (const existingTag of existingByValue) {
+        const normalized = existingTag.value.toLowerCase();
+        if (!existingByNormalizedValue.has(normalized)) {
+          resolvedTags.push(existingTag);
+          existingByNormalizedValue.add(normalized);
+        }
+      }
 
-      const existingSet = new Set(existingByValue.map((t) => t.value));
-      const missingValues = uniqueValues.filter((v) => !existingSet.has(v));
+      const missingValues = uniqueValues.filter((v) => !existingByNormalizedValue.has(v.toLowerCase()));
 
       if (missingValues.length > 0) {
         await tx
@@ -529,8 +731,13 @@ export class ProductRepository {
         const insertedOrExisting = await tx
           .select()
           .from(tagList)
-          .where(inArray(tagList.value, missingValues));
-        resolvedTags.push(...insertedOrExisting);
+          .where(sql`lower(${tagList.value}) in (${sql.join(missingValues.map((value) => sql`lower(${value})`), sql`, `)})`);
+        for (const item of insertedOrExisting) {
+          if (!existingByNormalizedValue.has(item.value.toLowerCase())) {
+            resolvedTags.push(item);
+            existingByNormalizedValue.add(item.value.toLowerCase());
+          }
+        }
       }
     }
 
@@ -567,6 +774,182 @@ export class ProductRepository {
     return Array.from(targetTagMap.values());
   }
 
+  private async syncVariantOptions(
+    variantId: string,
+    optionValues: Array<{ name: string; value: string }>,
+    tx: DrizzleDB,
+  ): Promise<void> {
+    await tx
+      .delete(productVariantAttributeValues)
+      .where(
+        eq(productVariantAttributeValues.productVariantId, variantId),
+      );
+
+    for (const option of optionValues) {
+      const name = option.name.trim();
+      const value = option.value.trim();
+      if (!name || !value) continue;
+
+      let [attribute] = await tx
+        .select()
+        .from(variantAttributes)
+        .where(eq(variantAttributes.name, name))
+        .limit(1);
+      if (!attribute) {
+        [attribute] = await tx
+          .insert(variantAttributes)
+          .values({ name })
+          .returning();
+      }
+
+      let [attributeValue] = await tx
+        .select()
+        .from(variantAttributeValues)
+        .where(
+          and(
+            eq(variantAttributeValues.attributeId, attribute.id),
+            eq(variantAttributeValues.value, value),
+          ),
+        )
+        .limit(1);
+      if (!attributeValue) {
+        [attributeValue] = await tx
+          .insert(variantAttributeValues)
+          .values({ attributeId: attribute.id, value })
+          .returning();
+      }
+
+      await tx.insert(productVariantAttributeValues).values({
+        productVariantId: variantId,
+        attributeValueId: attributeValue.id,
+      });
+    }
+  }
+
+  private async saveVariantInventory(
+    variantId: string,
+    input: CreateProductVariantDto,
+    tx: DrizzleDB,
+    existingInventory?: (typeof inventory.$inferSelect)[],
+    createIfMissing = false,
+  ): Promise<void> {
+    const onHand = input.onHand ?? input.quantity;
+    if (onHand === undefined) return;
+
+    const [existing] = existingInventory ?? (await tx
+      .select()
+      .from(inventory)
+      .where(eq(inventory.variantId, variantId))
+      .limit(1));
+    const locationId = input.locationId ?? existing?.locationId;
+    if (!locationId) {
+      if (!createIfMissing) return;
+      let [location] = await tx.select().from(locations).limit(1);
+      if (!location) {
+        const [created] = await tx
+          .insert(locations)
+          .values({
+            id: DEFAULT_LOCATION_ID,
+            locationName: DEFAULT_LOCATION_ID,
+          })
+          .onConflictDoNothing()
+          .returning();
+        location = created ?? (await tx.select().from(locations).limit(1))[0];
+      }
+      if (!location) {
+        throw new BadRequestException(
+          'An inventory location must exist before saving product inventory',
+        );
+      }
+      await tx.insert(inventory).values({
+        variantId,
+        locationId: location.id,
+        onHand,
+        available: Math.max(0, onHand - (existing?.committed ?? 0) - (existing?.unavailable ?? 0)),
+        committed: existing?.committed ?? 0,
+        unavailable: existing?.unavailable ?? 0,
+      });
+      return;
+    }
+
+    const available = Math.max(
+      0,
+      onHand - (existing?.committed ?? 0) - (existing?.unavailable ?? 0),
+    );
+    if (existing && existing.locationId === locationId) {
+      await tx
+        .update(inventory)
+        .set({ onHand, available })
+        .where(eq(inventory.id, existing.id));
+      return;
+    }
+
+    await tx
+      .insert(inventory)
+      .values({
+        variantId,
+        locationId,
+        onHand,
+        available,
+        committed: 0,
+        unavailable: 0,
+      })
+      .onConflictDoUpdate({
+        target: [inventory.variantId, inventory.locationId],
+        set: { onHand, available },
+      });
+  }
+
+  private async syncVariantUnitPrice(
+    priceId: string,
+    value: CreateProductVariantDto['unitPrice'],
+    tx: DrizzleDB,
+  ): Promise<void> {
+    if (value === undefined) return;
+    if (value === null) {
+      await tx.delete(unitPrice).where(eq(unitPrice.priceId, priceId));
+      return;
+    }
+
+    const [unitRow] = await tx
+      .select()
+      .from(unit)
+      .where(eq(unit.name, value.unit))
+      .limit(1);
+    if (!unitRow) {
+      throw new NotFoundException(`Unit '${value.unit}' not found`);
+    }
+    const [subUnitRow] = await tx
+      .select()
+      .from(subUnit)
+      .where(
+        and(eq(subUnit.unitId, unitRow.id), eq(subUnit.name, value.subUnit)),
+      )
+      .limit(1);
+    if (!subUnitRow) {
+      throw new NotFoundException(
+        `Sub-unit '${value.subUnit}' not found for unit '${value.unit}'`,
+      );
+    }
+
+    const values = {
+      totalAmount: String(value.totalAmount),
+      baseMeasureAmount: String(value.baseMeasureAmount),
+      unitId: unitRow.id,
+      subUnitId: subUnitRow.id,
+    };
+    const [existing] = await tx
+      .select()
+      .from(unitPrice)
+      .where(eq(unitPrice.priceId, priceId))
+      .limit(1);
+    if (existing) {
+      await tx.update(unitPrice).set(values).where(eq(unitPrice.id, existing.id));
+    } else {
+      await tx.insert(unitPrice).values({ ...values, priceId });
+    }
+  }
+
   async create(
     productData: NewProduct,
     variantsData?: CreateProductVariantDto[],
@@ -585,55 +968,78 @@ export class ProductRepository {
         let createdVariants: ProductVariant[] = [];
         const variantSkuToId = new Map<string, string>();
 
-        if (variantsData && variantsData.length > 0) {
-          const variantInserts = [];
-          for (const v of variantsData) {
-            const [sellingPrice] = await tx
-              .insert(price)
-              .values({
-                regularPrice: String(v.price),
-                type: 'VARIANT',
-              })
-              .returning({ id: price.id });
-            variantInserts.push({
-              productId: createdProduct.id,
-              sku: v.sku.trim(),
-              priceId: sellingPrice.id,
+        const effectiveVariants: CreateProductVariantDto[] =
+          variantsData && variantsData.length > 0
+            ? variantsData
+            : [
+                {                  
+                  price: 0,
+                  quantity: 0,
+                  taxAmount: 0,
+                },
+              ];
+
+        const variantInserts = [];
+        for (const v of effectiveVariants) {
+          const [sellingPrice] = await tx
+            .insert(price)
+            .values({
+              regularPrice: String(v.price),
               compareAtPrice:
-                v.compareAtPrice !== undefined
-                  ? String(v.compareAtPrice)
-                  : null,
-              quantity: v.quantity ?? 0,
-              buyAmount: String(v.buyAmount ?? 0),
+                v.compareAtPrice == null ? null : String(v.compareAtPrice),
+              type: 'VARIANT',
+            })
+            .returning({ id: price.id });
+          variantInserts.push({
+            productId: createdProduct.id,
+            sku: v.sku?.trim() || null,
+            priceId: sellingPrice.id,
+            quantity: v.quantity ?? 0,
+          });
+        }
+
+        createdVariants = await tx
+          .insert(productVariants)
+          .values(variantInserts)
+          .returning();
+
+        for (let index = 0; index < createdVariants.length; index++) {
+          const input = effectiveVariants[index];
+          await tx.insert(productCosting).values({
+            priceId: createdVariants[index].priceId!,
+            taxAmount: String(input.taxAmount ?? 0),
+            productVariantId: createdVariants[index].id,
+          });
+          await this.syncVariantUnitPrice(
+            createdVariants[index].priceId!,
+            input.unitPrice,
+            tx as unknown as DrizzleDB,
+          );
+          await this.saveVariantInventory(
+            createdVariants[index].id,
+            input,
+            tx as unknown as DrizzleDB,
+            [],
+            true,
+          );
+          if (input.optionValues?.length) {
+            await this.syncVariantOptions(
+              createdVariants[index].id,
+              input.optionValues,
+              tx as unknown as DrizzleDB,
+            );
+          }
+          if (input.image) {
+            await tx.insert(productVariantImage).values({
+              variantId: createdVariants[index].id,
+              image: input.image,
+              altText: input.altText || null,
             });
           }
+        }
 
-          createdVariants = await tx
-            .insert(productVariants)
-            .values(variantInserts)
-            .returning();
-
-          for (let index = 0; index < createdVariants.length; index++) {
-            const input = variantsData[index];
-            if (input.taxAmount !== undefined) {
-              await tx.insert(productCosting).values({
-                priceId: createdVariants[index].priceId!,
-                taxAmount: String(input.taxAmount),
-                productVariantId: createdVariants[index].id,
-              });
-            }
-            if (input.image) {
-              await tx.insert(productVariantImage).values({
-                variantId: createdVariants[index].id,
-                image: input.image,
-                altText: input.altText || null,
-              });
-            }
-          }
-
-          for (const cv of createdVariants) {
-            variantSkuToId.set(cv.sku, cv.id);
-          }
+        for (const cv of createdVariants) {
+            if (cv.sku) variantSkuToId.set(cv.sku, cv.id);
         }
 
         let createdImages: ProductImage[] = [];
@@ -690,10 +1096,10 @@ export class ProductRepository {
             .select({
               id: brands.id,
               name: brands.name,
-              slug: brands.slug,
-              image: brands.image,
-              logo: brands.image,
-              isActive: brands.isActive,
+              logo: brands.logo,
+              siteUrl: brands.siteUrl,
+              status: brands.status,
+              featured: brands.featured,
             })
             .from(brands)
             .where(eq(brands.id, createdProduct.brandId))
@@ -710,13 +1116,15 @@ export class ProductRepository {
           );
         }
 
+        const responseVariants = await this.loadVariants(
+          createdProduct.id,
+          tx as unknown as DrizzleDB,
+        );
         return {
           ...createdProduct,
           brand: brandData,
-          variants: await this.loadVariants(
-            createdProduct.id,
-            tx as unknown as DrizzleDB,
-          ),
+          variants: responseVariants,
+          options: this.getProductOptions(responseVariants),
           images: createdImages,
           category: categoryData,
           collections: collectionData,
@@ -741,6 +1149,8 @@ export class ProductRepository {
     variantsData?: CreateProductVariantDto[],
     imagesData?: CreateProductImageDto[],
     tags?: string[],
+    categoryId?: string | null,
+    collectionIds?: string[],
   ): Promise<ProductDetail | null> {
     return this.db.transaction(async (tx) => {
       const [updatedProduct] = await tx
@@ -758,29 +1168,46 @@ export class ProductRepository {
           .select()
           .from(productVariants)
           .where(eq(productVariants.productId, id));
+        const existingById = new Map(existingVariants.map((variant) => [variant.id, variant]));
         const existingBySku = new Map(
-          existingVariants.map((v) => [v.sku.toLowerCase(), v]),
+          existingVariants
+            .filter((variant) => variant.sku !== null)
+            .map((variant) => [variant.sku!.toLowerCase(), variant]),
         );
         const retainedIds = new Set<string>();
 
         for (const input of variantsData) {
-          const current = existingBySku.get(input.sku.trim().toLowerCase());
+          const current =
+            (input.id ? existingById.get(input.id) : undefined) ??
+            (input.sku
+              ? existingBySku.get(input.sku.trim().toLowerCase())
+              : undefined);
           if (current) {
             retainedIds.add(current.id);
             await tx
               .update(price)
-              .set({ regularPrice: String(input.price), type: 'VARIANT' })
+              .set({
+                regularPrice: String(input.price),
+                ...(input.compareAtPrice !== undefined
+                  ? {
+                      compareAtPrice:
+                        input.compareAtPrice === null
+                          ? null
+                          : String(input.compareAtPrice),
+                    }
+                  : {}),
+                type: 'VARIANT',
+              })
               .where(eq(price.id, current.priceId));
             await tx
               .update(productVariants)
               .set({
-                sku: input.sku.trim(),
-                compareAtPrice:
-                  input.compareAtPrice !== undefined
-                    ? String(input.compareAtPrice)
-                    : null,
-                quantity: input.quantity ?? 0,
-                buyAmount: String(input.buyAmount ?? 0),
+                ...(input.sku !== undefined
+                  ? { sku: input.sku?.trim() || null }
+                  : {}),
+                ...(input.quantity !== undefined
+                  ? { quantity: input.quantity }
+                  : {}),
               })
               .where(eq(productVariants.id, current.id));
 
@@ -789,7 +1216,10 @@ export class ProductRepository {
               .from(productCosting)
               .where(eq(productCosting.productVariantId, current.id))
               .limit(1);
-            if (existingCosting && input.taxAmount !== undefined) {
+            if (
+              existingCosting &&
+              input.taxAmount !== undefined
+            ) {
               await tx
                 .update(productCosting)
                 .set({
@@ -797,13 +1227,33 @@ export class ProductRepository {
                   taxAmount: String(input.taxAmount),
                 })
                 .where(eq(productCosting.id, existingCosting.id));
-            } else if (!existingCosting && input.taxAmount !== undefined) {
+            } else if (
+              !existingCosting &&
+              input.taxAmount !== undefined
+            ) {
               await tx.insert(productCosting).values({
                 priceId: current.priceId,
                 taxAmount: String(input.taxAmount),
                 productVariantId: current.id,
               });
             }
+            await this.saveVariantInventory(
+              current.id,
+              input,
+              tx as unknown as DrizzleDB,
+            );
+            if (input.optionValues !== undefined) {
+              await this.syncVariantOptions(
+                current.id,
+                input.optionValues,
+                tx as unknown as DrizzleDB,
+              );
+            }
+            await this.syncVariantUnitPrice(
+              current.priceId!,
+              input.unitPrice,
+              tx as unknown as DrizzleDB,
+            );
             if (input.image !== undefined) {
               await tx
                 .delete(productVariantImage)
@@ -823,6 +1273,10 @@ export class ProductRepository {
             .insert(price)
             .values({
               regularPrice: String(input.price),
+              compareAtPrice:
+                input.compareAtPrice != null
+                  ? String(input.compareAtPrice)
+                  : null,
               type: 'VARIANT',
             })
             .returning({ id: price.id });
@@ -830,17 +1284,31 @@ export class ProductRepository {
             .insert(productVariants)
             .values({
               productId: id,
-              sku: input.sku.trim(),
+              sku: input.sku?.trim() || null,
               priceId: sellingPrice.id,
-              compareAtPrice:
-                input.compareAtPrice !== undefined
-                  ? String(input.compareAtPrice)
-                  : null,
               quantity: input.quantity ?? 0,
-              buyAmount: String(input.buyAmount ?? 0),
             })
             .returning();
           retainedIds.add(createdVariant.id);
+          await this.saveVariantInventory(
+            createdVariant.id,
+            input,
+            tx as unknown as DrizzleDB,
+            [],
+            true,
+          );
+          await this.syncVariantUnitPrice(
+            sellingPrice.id,
+            input.unitPrice,
+            tx as unknown as DrizzleDB,
+          );
+          if (input.optionValues?.length) {
+            await this.syncVariantOptions(
+              createdVariant.id,
+              input.optionValues,
+              tx as unknown as DrizzleDB,
+            );
+          }
           if (input.image) {
             await tx.insert(productVariantImage).values({
               variantId: createdVariant.id,
@@ -883,6 +1351,28 @@ export class ProductRepository {
 
       if (tags !== undefined) {
         await this.syncProductTags(id, tags, tx as unknown as DrizzleDB);
+      }
+
+      if (categoryId !== undefined) {
+        await tx.delete(setCategory).where(eq(setCategory.productId, id));
+        if (categoryId) {
+          await tx.insert(setCategory).values({ productId: id, categoryId });
+        }
+      }
+
+      if (collectionIds !== undefined) {
+        await tx
+          .delete(collectionProducts)
+          .where(eq(collectionProducts.productId, id));
+        const uniqueCollectionIds = Array.from(new Set(collectionIds));
+        if (uniqueCollectionIds.length > 0) {
+          await tx.insert(collectionProducts).values(
+            uniqueCollectionIds.map((collectionId) => ({
+              productId: id,
+              collectionId,
+            })),
+          );
+        }
       }
 
       return this.findById(id, tx as any);

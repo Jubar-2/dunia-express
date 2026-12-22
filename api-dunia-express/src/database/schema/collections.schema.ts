@@ -1,6 +1,7 @@
 import {
   index,
   integer,
+  pgEnum,
   pgTable,
   text,
   timestamp,
@@ -9,8 +10,15 @@ import {
 } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 import { collectionProducts } from './collection-products.schema.js';
+import { collectionVariants } from './collection-variants.schema.js';
 import { collectionRules } from './collection-rules.schema.js';
 import { collectionRuleReferences } from './collection-rule-references.schema.js';
+
+export const collectionStatusEnum = pgEnum('collection_status', [
+  'ACTIVE',
+  'DRAFT',
+  'ARCHIVED',
+]);
 
 export const collections = pgTable(
   'collections',
@@ -19,8 +27,11 @@ export const collections = pgTable(
     title: varchar('title', { length: 255 }).notNull(),
     description: text('description'),
     thumbnail: text('thumbnail'),
-    status: varchar('status', { length: 50 }).default('DRAFT').notNull(),
+    status: collectionStatusEnum('status').default('ACTIVE').notNull(),
     totalProductNumber: integer('total_product_number').default(0).notNull(),
+    metaTitle: varchar('meta_title', { length: 255 }),
+    metaDescription: text('meta_description'),
+    metaKeywords: text('meta_keywords'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -41,6 +52,7 @@ export const collections = pgTable(
 
 export const collectionsRelations = relations(collections, ({ many }) => ({
   collectionProducts: many(collectionProducts),
+  collectionVariants: many(collectionVariants),
   rules: many(collectionRules),
   referencedByRules: many(collectionRuleReferences),
 }));
@@ -53,3 +65,4 @@ export type NewCollection = typeof collections.$inferInsert & {
   tatalProductNumber?: number;
   Thumbnail?: string | null;
 };
+export type CollectionStatus = (typeof collectionStatusEnum.enumValues)[number];

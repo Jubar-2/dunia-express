@@ -96,7 +96,7 @@ describe('CollectionController', () => {
       const id = '123e4567-e89b-12d3-a456-426614174000';
       const dto: UpdateCollectionDto = {
         title: 'Updated Title',
-        status: 'INACTIVE',
+        status: 'ARCHIVED' as const,
       };
       const mockUpdated = { id, title: 'Updated Title', rules: [] } as any;
       vi.mocked(service.update).mockResolvedValue(mockUpdated);

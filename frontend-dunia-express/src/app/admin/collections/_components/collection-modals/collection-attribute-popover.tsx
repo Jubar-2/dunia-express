@@ -23,13 +23,17 @@ export function CollectionAttributePopover({
       <div className="max-h-64 overflow-y-auto">
         {attributes.map((attr) => (
           <button
-            key={attr}
+            key={attr.id}
             type="button"
             onClick={() => onSelectAttribute?.(attr)}
             className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-sm text-neutral-700 hover:bg-neutral-100"
           >
-            {attr}
-            {attr === "Metafield" && (
+            {attr.label
+              .toLowerCase()
+              .split("_")
+              .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+              .join(" ")}
+            {attr.label === "METAFIELD" && (
               <ChevronRight className="h-3.5 w-3.5 text-neutral-400" />
             )}
           </button>

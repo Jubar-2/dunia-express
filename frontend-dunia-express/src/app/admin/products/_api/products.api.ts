@@ -1,13 +1,56 @@
-import { apiRequest, setAccessToken } from "@/lib/api-client";
+import { apiRequest } from "@/lib/api-client";
+export { loginAdmin } from "@/app/auth/_api/auth.api";
 
 export type ApiProductStatus = "ACTIVE" | "DRAFT" | "ARCHIVED";
 export type ApiProductType = "DIGITAL" | "PHYSICAL";
 
 export interface CreateProductVariantPayload {
-  sku: string;
+  id?: string;
+  sku?: string | null;
   price: number;
-  compareAtPrice?: number;
+  compareAtPrice?: number | null;
   quantity?: number;
+  buyAmount?: number;
+  taxAmount?: number;
+  locationId?: string;
+  onHand?: number;
+  image?: string | null;
+  altText?: string;
+  optionValues?: Array<{ name: string; value: string }>;
+  unitPrice?: {
+    totalAmount: number;
+    baseMeasureAmount: number;
+    unit: string;
+    subUnit: string;
+  } | null;
+}
+
+export type UpdateProductPayload = Omit<
+  Partial<CreateProductPayload>,
+  | "description"
+  | "brandId"
+  | "categoryId"
+  | "metaTitle"
+  | "metaDescription"
+  | "metaKeywords"
+  | "ogTitle"
+  | "ogDescription"
+  | "ogImage"
+> & {
+  description?: string | null;
+  brandId?: string | null;
+  categoryId?: string | null;
+  metaTitle?: string | null;
+  metaDescription?: string | null;
+  metaKeywords?: string | null;
+  ogTitle?: string | null;
+  ogDescription?: string | null;
+  ogImage?: string | null;
+};
+
+export interface ProductOptionPayload {
+  name: string;
+  values: string[];
 }
 
 export interface CreateProductImagePayload {
@@ -15,15 +58,15 @@ export interface CreateProductImagePayload {
   altText?: string;
   isThumbnail?: boolean;
   position?: number;
-  variantId?: string;
 }
 
 export interface CreateProductPayload {
   title: string;
   slug?: string;
   description?: string;
-  regularPrice: number;
-  offerPrice?: number;
+  price: number;
+  compareAtPrice?: number;
+  sku?: string | null;
   status?: ApiProductStatus;
   productType?: ApiProductType;
   brandId?: string;
@@ -31,6 +74,7 @@ export interface CreateProductPayload {
   collectionIds?: string[];
   variants?: CreateProductVariantPayload[];
   images?: CreateProductImagePayload[];
+  tags?: string[];
   metaTitle?: string;
   metaDescription?: string;
   metaKeywords?: string;
@@ -43,16 +87,35 @@ export interface CreateProductPayload {
 export interface ApiProductVariant {
   id: string;
   productId: string;
-  sku: string;
+  sku: string | null;
   price: string;
   compareAtPrice: string | null;
-  quantity: number;
+  buyAmount?: string;
+  taxAmount?: string;
+  quantity?: number;
+  onHand?: number;
+  locationId?: string;
+  inventory?: Array<{
+    locationId: string;
+    onHand: number;
+    available: number;
+    committed: number;
+    unavailable: number;
+  }>;
+  image?: string | null;
+  altText?: string | null;
+  optionValues?: Array<{ name: string; value: string }>;
+  unitPrice?: {
+    totalAmount: string;
+    baseMeasureAmount: string;
+    unit: string;
+    subUnit: string;
+  } | null;
 }
 
 export interface ApiProductImage {
   id: string;
   productId: string;
-  variantId: string | null;
   url: string;
   altText: string | null;
   isThumbnail: boolean;
@@ -61,6 +124,12 @@ export interface ApiProductImage {
 
 export interface ApiCategory {
   id: string;
+  label?: string;
+  color?: string | null;
+  image?: string | null;
+  layer?: number;
+  productsCount?: number;
+  childrenCount?: number;
   name?: string;
   title?: string;
   slug?: string;
@@ -70,6 +139,10 @@ export interface ApiCategory {
 export interface ApiBrand {
   id: string;
   name: string;
+  logo?: string | null;
+  siteUrl?: string | null;
+  status?: "active" | "inactive";
+  featured?: "featured" | "standard";
   slug?: string;
   image?: string | null;
   isActive?: boolean;
@@ -82,14 +155,20 @@ export interface ApiCollection {
   slug?: string;
 }
 
+export interface ApiTag {
+  id: string;
+  value: string;
+}
+
 export interface ApiProductDetail {
   id: string;
   userId: string;
   title: string;
   slug: string;
   description: string | null;
-  regularPrice: string;
-  offerPrice: string | null;
+  /** Legacy fields retained for existing read pages; current backend stores prices per variant. */
+  regularPrice?: string;
+  offerPrice?: string | null;
   status: ApiProductStatus;
   productType: ApiProductType;
   brandId: string | null;
@@ -105,6 +184,8 @@ export interface ApiProductDetail {
   brand?: ApiBrand | null;
   variants: ApiProductVariant[];
   images: ApiProductImage[];
+  options?: ProductOptionPayload[];
+  tags?: Array<{ id: string; value: string }>;
   category?: ApiCategory | null;
   collections?: ApiCollection[];
 }
@@ -149,11 +230,22 @@ export async function createProduct(
   });
 }
 
+export async function updateProduct(
+  id: string,
+  payload: UpdateProductPayload
+): Promise<ApiProductDetail> {
+  return apiRequest<ApiProductDetail>(`/api/products/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: payload,
+  });
+}
+
 export async function fetchProducts(params?: {
   page?: number;
   limit?: number;
   search?: string;
   status?: ApiProductStatus;
+  signal?: AbortSignal;
 }): Promise<PaginatedProductsResponse> {
   const query = new URLSearchParams();
   if (params?.page) query.set("page", String(params.page));
@@ -163,7 +255,7 @@ export async function fetchProducts(params?: {
   const qs = query.toString();
   return apiRequest<PaginatedProductsResponse>(
     `/api/products${qs ? `?${qs}` : ""}`,
-    { method: "GET" }
+    { method: "GET", signal: params?.signal }
   );
 }
 
@@ -178,7 +270,7 @@ export async function fetchProductByIdOrSlug(
 
 export async function fetchCategories(): Promise<ApiCategory[]> {
   const res = await apiRequest<ApiCategory[] | { items?: ApiCategory[] }>(
-    "/api/categories",
+    "/api/categories/options",
     { method: "GET", skipAuth: true }
   );
   if (Array.isArray(res)) return res;
@@ -188,7 +280,7 @@ export async function fetchCategories(): Promise<ApiCategory[]> {
 
 export async function fetchBrands(): Promise<ApiBrand[]> {
   const res = await apiRequest<ApiBrand[] | { items?: ApiBrand[] }>(
-    "/api/brands",
+    "/api/brands/options?status=active",
     { method: "GET", skipAuth: true }
   );
   if (Array.isArray(res)) return res;
@@ -206,18 +298,18 @@ export async function fetchCollections(): Promise<ApiCollection[]> {
   return [];
 }
 
-export async function loginAdmin(
-  email: string,
-  password: string
-): Promise<{ access_token: string }> {
-  const res = await apiRequest<{ access_token: string }>("/api/auth/login", {
-    method: "POST",
-    body: { email, password },
-    skipAuth: true,
-  });
-  if (res?.access_token) {
-    setAccessToken(res.access_token);
-  }
-  return res;
+export async function fetchTags(): Promise<ApiTag[]> {
+  const result = await apiRequest<ApiTag[] | { items?: ApiTag[] }>(
+    "/api/products/tags",
+    { method: "GET", skipAuth: true }
+  );
+  if (Array.isArray(result)) return result;
+  return Array.isArray(result?.items) ? result.items : [];
 }
 
+export async function createTag(value: string): Promise<ApiTag> {
+  return apiRequest<ApiTag>("/api/products/tags", {
+    method: "POST",
+    body: { value },
+  });
+}

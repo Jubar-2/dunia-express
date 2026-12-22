@@ -1,32 +1,22 @@
 export type BrandStatus = "active" | "inactive";
+export type BrandFeatured = "featured" | "standard";
 
 export interface Brand {
   id: string;
   name: string;
-  slug: string;
-  logoUrl?: string;
-  website?: string;
-  productsCount: number;
-  isFeatured: boolean;
+  logo: string | null;
+  siteUrl: string | null;
   status: BrandStatus;
+  featured: BrandFeatured;
   createdAt: string;
-  description?: string;
+  updatedAt: string;
+  productsCount: number;
 }
 
 export interface BrandFormData {
   name: string;
-  slug: string;
-  logoUrl?: string;
-  website?: string;
-  description?: string;
-  isFeatured: boolean;
+  logo: string;
+  siteUrl: string;
   status: BrandStatus;
+  featured: BrandFeatured;
 }
-
-export type BrandSortField =
-  | "name_asc"
-  | "name_desc"
-  | "products_desc"
-  | "products_asc"
-  | "created_desc"
-  | "created_asc";

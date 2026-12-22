@@ -21,6 +21,8 @@ describe('AuthController', () => {
   const mockConfigService = {
     get: vi.fn((key: string) => {
       if (key === 'NODE_ENV') return 'test';
+      if (key === 'JWT_ACCESS_EXPIRES_IN') return '15m';
+      if (key === 'JWT_REFRESH_EXPIRES_IN') return '7d';
       return null;
     }),
   };
@@ -74,7 +76,7 @@ describe('AuthController', () => {
   });
 
   describe('login', () => {
-    it('should log in, set refresh cookie, and return access token without refresh token in body', async () => {
+    it('should log in, set HttpOnly access, refresh, and csrf cookies, and omit tokens from JSON body', async () => {
       const dto = { email: 'jane@example.com', password: 'Password123!' };
       mockAuthService.login.mockResolvedValue({
         user: { id: 'u1', email: 'jane@example.com', fullName: 'Jane Doe' },
@@ -82,7 +84,10 @@ describe('AuthController', () => {
         refresh_token: 'mock.refresh.token',
       });
 
-      const res = { cookie: vi.fn() } as unknown as Response;
+      const res = {
+        cookie: vi.fn(),
+        setHeader: vi.fn(),
+      } as unknown as Response;
       const req = {
         headers: { 'user-agent': 'test-agent' },
       } as unknown as Request;
@@ -90,16 +95,43 @@ describe('AuthController', () => {
       const result = await controller.login(dto, '127.0.0.1', req, res);
 
       expect(res.cookie).toHaveBeenCalledWith(
+        'accessToken',
+        'mock.access.token',
+        expect.objectContaining({
+          httpOnly: true,
+          path: '/api',
+          sameSite: 'lax',
+          maxAge: 15 * 60 * 1000,
+        }),
+      );
+      expect(res.cookie).toHaveBeenCalledWith(
         'refreshToken',
         'mock.refresh.token',
-        expect.objectContaining({ httpOnly: true, path: '/auth' }),
+        expect.objectContaining({
+          httpOnly: true,
+          path: '/api/auth',
+          sameSite: 'lax',
+          maxAge: 7 * 24 * 60 * 60 * 1000,
+        }),
+      );
+      expect(res.cookie).toHaveBeenCalledWith(
+        'csrfToken',
+        expect.any(String),
+        expect.objectContaining({
+          httpOnly: false,
+          path: '/',
+          sameSite: 'lax',
+        }),
+      );
+      expect(res.setHeader).toHaveBeenCalledWith(
+        'X-CSRF-Token',
+        expect.any(String),
       );
       expect(result).toEqual({
         user: { id: 'u1', email: 'jane@example.com', fullName: 'Jane Doe' },
-        access_token: 'mock.access.token',
-        token_type: 'Bearer',
         expires_in: 900,
       });
+      expect((result as any).access_token).toBeUndefined();
       expect((result as any).refresh_token).toBeUndefined();
     });
   });
@@ -107,19 +139,19 @@ describe('AuthController', () => {
   describe('refresh', () => {
     it('should reject when refresh cookie is missing', async () => {
       const req = { cookies: {}, headers: {} } as unknown as Request;
-      const res = { cookie: vi.fn() } as unknown as Response;
+      const res = { cookie: vi.fn(), setHeader: vi.fn() } as unknown as Response;
 
       await expect(controller.refresh(req, res, '127.0.0.1')).rejects.toThrow(
         'Refresh token cookie is missing',
       );
     });
 
-    it('should rotate token, update cookie, and return new access token', async () => {
+    it('should rotate tokens and set both HttpOnly accessToken and refreshToken cookies', async () => {
       const req = {
-        cookies: { refreshToken: 'old.refresh.token' },
+        cookies: { refreshToken: 'old.refresh.token', csrfToken: 'csrf-123' },
         headers: { 'user-agent': 'agent' },
       } as unknown as Request;
-      const res = { cookie: vi.fn() } as unknown as Response;
+      const res = { cookie: vi.fn(), setHeader: vi.fn() } as unknown as Response;
 
       mockAuthService.refresh.mockResolvedValue({
         access_token: 'new.access.token',
@@ -129,20 +161,23 @@ describe('AuthController', () => {
       const result = await controller.refresh(req, res, '127.0.0.1');
 
       expect(res.cookie).toHaveBeenCalledWith(
+        'accessToken',
+        'new.access.token',
+        expect.objectContaining({ httpOnly: true, path: '/api' }),
+      );
+      expect(res.cookie).toHaveBeenCalledWith(
         'refreshToken',
         'new.refresh.token',
-        expect.objectContaining({ httpOnly: true }),
+        expect.objectContaining({ httpOnly: true, path: '/api/auth' }),
       );
-      expect(result).toEqual({
-        access_token: 'new.access.token',
-        token_type: 'Bearer',
-        expires_in: 900,
-      });
+      expect(result).toEqual({ expires_in: 900 });
+      expect((result as any).access_token).toBeUndefined();
+      expect((result as any).refresh_token).toBeUndefined();
     });
   });
 
   describe('logout', () => {
-    it('should revoke session and clear cookie', async () => {
+    it('should revoke session and clear accessToken, refreshToken, and csrfToken cookies', async () => {
       const req = {
         cookies: { refreshToken: 'active.token' },
         headers: { 'user-agent': 'agent' },
@@ -156,15 +191,23 @@ describe('AuthController', () => {
         userAgent: 'agent',
       });
       expect(res.clearCookie).toHaveBeenCalledWith(
+        'accessToken',
+        expect.objectContaining({ httpOnly: true, path: '/api', sameSite: 'lax' }),
+      );
+      expect(res.clearCookie).toHaveBeenCalledWith(
         'refreshToken',
-        expect.objectContaining({ path: '/auth' }),
+        expect.objectContaining({ httpOnly: true, path: '/api/auth', sameSite: 'lax' }),
+      );
+      expect(res.clearCookie).toHaveBeenCalledWith(
+        'csrfToken',
+        expect.objectContaining({ httpOnly: false, path: '/', sameSite: 'lax' }),
       );
       expect(result.message).toBe('Logged out successfully');
     });
   });
 
   describe('logoutAll', () => {
-    it('should revoke all user sessions and clear cookie', async () => {
+    it('should revoke all user sessions and clear all auth cookies', async () => {
       const req = { headers: { 'user-agent': 'agent' } } as unknown as Request;
       const res = { clearCookie: vi.fn() } as unknown as Response;
 
@@ -180,24 +223,44 @@ describe('AuthController', () => {
         userAgent: 'agent',
       });
       expect(res.clearCookie).toHaveBeenCalledWith(
+        'accessToken',
+        expect.objectContaining({ path: '/api' }),
+      );
+      expect(res.clearCookie).toHaveBeenCalledWith(
         'refreshToken',
-        expect.any(Object),
+        expect.objectContaining({ path: '/api/auth' }),
+      );
+      expect(res.clearCookie).toHaveBeenCalledWith(
+        'csrfToken',
+        expect.objectContaining({ path: '/' }),
       );
       expect(result.message).toContain('All active sessions have been revoked');
     });
   });
 
   describe('getMe', () => {
-    it('should return the authenticated user profile', async () => {
+    it('should return the authenticated user profile and ensure CSRF cookie/header', async () => {
       mockAuthService.getMe.mockResolvedValue({
         id: 'u1',
         email: 'jane@example.com',
         fullName: 'Jane Doe',
       });
 
-      const result = await controller.getMe('u1');
+      const req = { cookies: {} } as unknown as Request;
+      const res = { cookie: vi.fn(), setHeader: vi.fn() } as unknown as Response;
+
+      const result = await controller.getMe('u1', req, res);
       expect(result.id).toBe('u1');
       expect(authService.getMe).toHaveBeenCalledWith('u1');
+      expect(res.cookie).toHaveBeenCalledWith(
+        'csrfToken',
+        expect.any(String),
+        expect.objectContaining({ path: '/' }),
+      );
+      expect(res.setHeader).toHaveBeenCalledWith(
+        'X-CSRF-Token',
+        expect.any(String),
+      );
     });
   });
 });

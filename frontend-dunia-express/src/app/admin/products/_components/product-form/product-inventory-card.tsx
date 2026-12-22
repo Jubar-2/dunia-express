@@ -9,26 +9,32 @@ export interface ProductInventoryCardProps {
   inventoryTracked: boolean;
   sellOutOfStock: boolean;
   sku: string;
+  skuError?: string;
   barcode: string;
   quantity: string;
+  quantityError?: string;
   onInventoryTrackedChange: (tracked: boolean) => void;
   onSellOutOfStockChange: (sell: boolean) => void;
   onSkuChange: (sku: string) => void;
   onBarcodeChange: (barcode: string) => void;
   onQuantityChange: (qty: string) => void;
+  onVariantImageChange?: (file: File | null) => void;
 }
 
 export function ProductInventoryCard({
   inventoryTracked,
   sellOutOfStock,
   sku,
+  skuError,
   barcode,
   quantity,
+  quantityError,
   onInventoryTrackedChange,
   onSellOutOfStockChange,
   onSkuChange,
   onBarcodeChange,
   onQuantityChange,
+  onVariantImageChange,
 }: ProductInventoryCardProps) {
   return (
     <AdminCard
@@ -45,11 +51,11 @@ export function ProductInventoryCard({
       }
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <FormField label="SKU (Stock Keeping Unit)">
+        <FormField label="SKU (Stock Keeping Unit)" error={skuError}>
           <Input
             value={sku}
             onChange={(e) => onSkuChange(e.target.value)}
-            placeholder="SKU-1002"
+            placeholder="Enter SKU"
             className="border-neutral-300"
           />
         </FormField>
@@ -74,6 +80,19 @@ export function ProductInventoryCard({
         </label>
       </div>
 
+      {onVariantImageChange && (
+        <div className="mt-4">
+          <FormField label="Variant image">
+            <Input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+              onChange={(event) => onVariantImageChange(event.target.files?.[0] ?? null)}
+              className="border-neutral-300"
+            />
+          </FormField>
+        </div>
+      )}
+
       {/* Quantity table */}
       <div className="mt-4">
         <h3 className="mb-2 text-xs font-semibold text-neutral-500 uppercase tracking-wider">
@@ -86,11 +105,15 @@ export function ProductInventoryCard({
           </div>
           <div className="flex items-center justify-between px-3 py-2.5 bg-white">
             <span className="text-sm text-neutral-700 font-medium">Shop location</span>
-            <Input
-              value={quantity}
-              onChange={(e) => onQuantityChange(e.target.value)}
-              className="h-8 w-24 border-neutral-300 text-right font-medium"
-            />
+            <div>
+              <Input
+                value={quantity}
+                onChange={(e) => onQuantityChange(e.target.value)}
+                className="h-8 w-24 border-neutral-300 text-right font-medium"
+                aria-invalid={Boolean(quantityError)}
+              />
+              {quantityError && <span className="mt-1 block text-[10px] text-rose-600">{quantityError}</span>}
+            </div>
           </div>
         </div>
       </div>

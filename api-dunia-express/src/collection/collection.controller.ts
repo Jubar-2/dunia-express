@@ -101,6 +101,16 @@ export class CollectionController {
     return this.collectionService.findAll(query);
   }
 
+  @Public()
+  @Get('conditions/metadata')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get condition attributes and operators for collection rules',
+  })
+  async getConditionMetadata() {
+    return this.collectionService.getConditionMetadata();
+  }
+
   /**
    * 3. Get Single Collection: GET /collections/:id
    */

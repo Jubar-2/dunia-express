@@ -112,10 +112,15 @@ describe('ProductService', () => {
           userId,
           title: 'New Shoe',
           slug: 'new-shoe',
-          regularPrice: '99.99',
-          offerPrice: '79.99',
           productType: 'PHYSICAL',
         }),
+        [
+          expect.objectContaining({
+            sku: null,
+            price: 99.99,
+            compareAtPrice: 79.99,
+          }),
+        ],
         undefined,
         undefined,
         undefined,
@@ -150,6 +155,7 @@ describe('ProductService', () => {
           slug: 'e-book',
           productType: 'DIGITAL',
         }),
+        [expect.objectContaining({ price: 19.99, sku: null })],
         undefined,
         undefined,
         undefined,
@@ -191,17 +197,27 @@ describe('ProductService', () => {
       vi.mocked(repository.findBySlug).mockResolvedValue(null);
       vi.mocked(repository.findCategoryById).mockResolvedValue({
         id: categoryId,
+        title: 'Shoes',
+        metaTitle: null,
+        metaDescription: null,
+        metaKeywords: null,
         image: null,
         color: null,
         parentId: null,
+        layer: 0,
       });
       vi.mocked(repository.create).mockResolvedValue({
         ...mockProduct,
         category: {
           id: categoryId,
+          title: 'Shoes',
+          metaTitle: null,
+          metaDescription: null,
+          metaKeywords: null,
           image: null,
           color: null,
           parentId: null,
+          layer: 0,
         },
       });
 
@@ -221,9 +237,10 @@ describe('ProductService', () => {
           title: 'New Shoe',
           slug: 'new-shoe',
         }),
-        undefined,
+        [expect.objectContaining({ price: 99.99 })],
         undefined,
         categoryId,
+        undefined,
         undefined,
       );
       expect(result.category?.id).toBe(categoryId);
@@ -286,6 +303,28 @@ describe('ProductService', () => {
           title: 'Updated Shoe',
           productType: 'DIGITAL',
         }),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+      );
+    });
+
+    it('should pass a null SKU through when clearing a variant SKU', async () => {
+      vi.mocked(repository.findById).mockResolvedValue(mockProduct);
+      vi.mocked(repository.update).mockResolvedValue(mockProduct);
+
+      await service.update(mockProduct.id, {
+        variants: [{ price: 25, sku: null }],
+      });
+
+      expect(repository.update).toHaveBeenCalledWith(
+        mockProduct.id,
+        expect.any(Object),
+        [{ price: 25, sku: null }],
+        undefined,
+        undefined,
         undefined,
         undefined,
       );

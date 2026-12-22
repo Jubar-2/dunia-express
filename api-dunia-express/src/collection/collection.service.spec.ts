@@ -57,7 +57,14 @@ describe('CollectionService', () => {
     repository = {
       findAllAttributes: vi.fn().mockResolvedValue(mockAttributes),
       findAllOperators: vi.fn().mockResolvedValue(mockOperators),
+      findConditionMetadata: vi.fn().mockResolvedValue([
+        { ...mockAttributes[0], operators: [mockOperators[0]] },
+        { ...mockAttributes[1], operators: [mockOperators[0], mockOperators[1]] },
+      ]),
       compileCondition: vi.fn().mockReturnValue('mock-sql-expr' as any),
+      compileVariantRowCondition: vi
+        .fn()
+        .mockReturnValue('mock-variant-sql-expr' as any),
       combineConditions: vi.fn().mockReturnValue('mock-combined-rule' as any),
       buildPreviewConditions: vi
         .fn()
@@ -110,6 +117,141 @@ describe('CollectionService', () => {
           status: 'ACTIVE',
         },
         undefined,
+        {
+          manualProductIds: [],
+          manualVariantIds: [],
+          collectionIds: [],
+          excludedCollectionIds: [],
+          productIncludeClauses: [],
+          productExcludeClauses: [],
+          variantIncludeClauses: [],
+        },
+      );
+    });
+
+    it('should save a condition-based EXCLUDE rule', async () => {
+      const rule = {
+        targetType: CollectionTargetType.PRODUCT,
+        actionType: CollectionActionType.EXCLUDE,
+        matchType: CollectionMatchType.ANY,
+        conditions: [
+          {
+            attributeId: 'attr-1',
+            operatorId: 'op-1',
+            value: 'Excluded',
+          },
+        ],
+      };
+      const dto: CreateCollectionDto = {
+        title: 'Filtered Collection',
+        collectionRules: [rule],
+      };
+      const mockCreated = { id: validUuid, ...dto, rules: [rule] } as any;
+      vi.mocked(repository.createCollection).mockResolvedValue(mockCreated);
+
+      const result = await service.create(dto);
+
+      expect(result).toBe(mockCreated);
+      expect(repository.createCollection).toHaveBeenCalledWith(
+        {
+          title: 'Filtered Collection',
+          description: null,
+          thumbnail: null,
+          status: 'DRAFT',
+        },
+        [rule],
+        {
+          manualProductIds: [],
+          manualVariantIds: [],
+          collectionIds: [],
+          excludedCollectionIds: [],
+          productIncludeClauses: [],
+          productExcludeClauses: ['mock-combined-rule'],
+          variantIncludeClauses: [],
+        },
+      );
+    });
+
+    it('keeps manual products separate from automatic rule membership and passes references', async () => {
+      const dto: CreateCollectionDto = {
+        title: 'Mixed Collection',
+        productIds: [validUuid],
+        variantIds: ['323e4567-e89b-12d3-a456-426614174000'],
+        collectionIds: ['223e4567-e89b-12d3-a456-426614174000'],
+      };
+      vi.mocked(repository.createCollection).mockResolvedValue({ id: validUuid } as any);
+
+      await service.create(dto);
+
+      expect(repository.createCollection).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Mixed Collection' }),
+        undefined,
+        expect.objectContaining({
+          manualProductIds: [validUuid],
+          manualVariantIds: ['323e4567-e89b-12d3-a456-426614174000'],
+          collectionIds: ['223e4567-e89b-12d3-a456-426614174000'],
+        }),
+      );
+    });
+
+    it('keeps Product and Variant Include conditions in separate membership groups', async () => {
+      const rules = [
+        { targetType: CollectionTargetType.PRODUCT, actionType: CollectionActionType.INCLUDE, matchType: CollectionMatchType.ALL, conditions: [{ attributeId: 'attr-1', operatorId: 'op-1', value: 'A' }] },
+        { targetType: CollectionTargetType.VARIANT, actionType: CollectionActionType.INCLUDE, matchType: CollectionMatchType.ANY, conditions: [{ attributeId: 'attr-1', operatorId: 'op-1', value: 'B' }] },
+      ] as const;
+      vi.mocked(repository.createCollection).mockResolvedValue({ id: validUuid } as any);
+
+      await service.create({ title: 'Conditions', collectionRules: [...rules] as any });
+
+      expect(repository.createCollection).toHaveBeenCalledWith(
+        expect.any(Object),
+        [...rules],
+        expect.objectContaining({
+          productIncludeClauses: ['mock-combined-rule'],
+          variantIncludeClauses: ['mock-combined-rule'],
+          productExcludeClauses: [],
+        }),
+      );
+      expect(repository.compileCondition).toHaveBeenCalledWith(
+        CollectionTargetType.PRODUCT, 'title', 'EQUALS', 'A',
+      );
+      expect(repository.compileVariantRowCondition).toHaveBeenCalledWith(
+        'title', 'EQUALS', 'B',
+      );
+    });
+
+    it('rejects Variant Exclude rules', async () => {
+      await expect(service.create({
+        title: 'Invalid',
+        collectionRules: [{
+          targetType: CollectionTargetType.VARIANT,
+          actionType: CollectionActionType.EXCLUDE,
+          matchType: CollectionMatchType.ANY,
+          conditions: [{ attributeId: 'attr-1', operatorId: 'op-1', value: 'x' }],
+        }],
+      })).rejects.toThrow('Variant Exclude conditions are not supported');
+    });
+
+    it('allows Collection Exclude rules in create', async () => {
+      const rule = {
+        targetType: CollectionTargetType.COLLECTION,
+        actionType: CollectionActionType.EXCLUDE,
+        matchType: CollectionMatchType.ANY,
+        conditions: [{ attributeId: 'attr-1', operatorId: 'op-1', value: validUuid }],
+      };
+      vi.mocked(repository.createCollection).mockResolvedValue({ id: validUuid, rules: [rule] } as any);
+
+      await service.create({
+        title: 'Exclude Collection',
+        collectionRules: [rule],
+      });
+
+      expect(repository.createCollection).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Exclude Collection' }),
+        [rule],
+        expect.objectContaining({
+          productExcludeClauses: ['mock-combined-rule'],
+        }),
       );
     });
 
@@ -219,13 +361,21 @@ describe('CollectionService', () => {
       ).rejects.toThrow(NotFoundException);
     });
 
-    it('should update metadata and keep rules intact when collectionRules is omitted', async () => {
+    it('should replace metadata and related records even when collectionRules is omitted', async () => {
       const existing = { id: validUuid, title: 'Old Title', rules: [] } as any;
       const updated = { id: validUuid, title: 'New Title', rules: [] } as any;
       vi.mocked(repository.findCollectionById).mockResolvedValue(existing);
       vi.mocked(repository.updateCollection).mockResolvedValue(updated);
 
-      const updateDto: UpdateCollectionDto = { title: 'New Title' };
+      const updateDto: UpdateCollectionDto = {
+        title: 'New Title',
+        metaTitle: 'SEO Title',
+        metaDescription: 'SEO Desc',
+        metaKeywords: 'seo, keywords',
+        productIds: [validUuid],
+        collectionIds: ['223e4567-e89b-12d3-a456-426614174000'],
+        excludedCollectionIds: ['323e4567-e89b-12d3-a456-426614174000'],
+      };
       const result = await service.update(validUuid, updateDto);
       expect(result).toBe(updated);
       expect(repository.updateCollection).toHaveBeenCalledWith(
@@ -235,12 +385,24 @@ describe('CollectionService', () => {
           description: undefined,
           thumbnail: undefined,
           status: undefined,
+          metaTitle: 'SEO Title',
+          metaDescription: 'SEO Desc',
+          metaKeywords: 'seo, keywords',
         },
         undefined,
+        {
+          manualProductIds: [validUuid],
+          manualVariantIds: [],
+          collectionIds: ['223e4567-e89b-12d3-a456-426614174000'],
+          excludedCollectionIds: ['323e4567-e89b-12d3-a456-426614174000'],
+          productIncludeClauses: [],
+          productExcludeClauses: [],
+          variantIncludeClauses: [],
+        },
       );
     });
 
-    it('should validate and replace rules when collectionRules is provided', async () => {
+    it('should validate and replace rules and membership when collectionRules is provided', async () => {
       const existing = { id: validUuid, title: 'Old Title', rules: [] } as any;
       const updated = { id: validUuid, title: 'New Title', rules: [] } as any;
       vi.mocked(repository.findCollectionById).mockResolvedValue(existing);
@@ -260,6 +422,32 @@ describe('CollectionService', () => {
             },
           ],
         },
+        {
+          targetType: CollectionTargetType.PRODUCT,
+          actionType: CollectionActionType.EXCLUDE,
+          matchType: CollectionMatchType.ANY,
+          priority: 2,
+          conditions: [
+            {
+              attributeId: 'attr-1',
+              operatorId: 'op-1',
+              value: 'Excluded',
+            },
+          ],
+        },
+        {
+          targetType: CollectionTargetType.VARIANT,
+          actionType: CollectionActionType.INCLUDE,
+          matchType: CollectionMatchType.ANY,
+          priority: 3,
+          conditions: [
+            {
+              attributeId: 'attr-1',
+              operatorId: 'op-1',
+              value: 'Variant Value',
+            },
+          ],
+        },
       ];
 
       const result = await service.update(validUuid, {
@@ -274,8 +462,20 @@ describe('CollectionService', () => {
           description: undefined,
           thumbnail: undefined,
           status: undefined,
+          metaTitle: undefined,
+          metaDescription: undefined,
+          metaKeywords: undefined,
         },
         rules,
+        {
+          manualProductIds: [],
+          manualVariantIds: [],
+          collectionIds: [],
+          excludedCollectionIds: [],
+          productIncludeClauses: ['mock-combined-rule'],
+          productExcludeClauses: ['mock-combined-rule'],
+          variantIncludeClauses: ['mock-combined-rule'],
+        },
       );
     });
   });
@@ -423,6 +623,91 @@ describe('CollectionService', () => {
       const result = await service.preview(dto);
       expect(result).toEqual(mockProducts);
       expect(repository.executePreview).toHaveBeenCalledTimes(1);
+    });
+
+    it('should evaluate VARIANT-only preview rules into variantIncludeClauses without productIncludeClauses', async () => {
+      const mockVariants = [
+        {
+          itemType: 'VARIANT',
+          id: 'var-1',
+          variantId: 'var-1',
+          productId: 'prod-1',
+          title: 'Small',
+          productTitle: 'Home page',
+        },
+      ] as any;
+      vi.mocked(repository.executePreview).mockResolvedValue(mockVariants);
+
+      const dto: PreviewCollectionDto = {
+        collectionRules: [
+          {
+            targetType: CollectionTargetType.VARIANT,
+            actionType: CollectionActionType.INCLUDE,
+            matchType: CollectionMatchType.ALL,
+            priority: 1,
+            conditions: [
+              { attributeId: 'attr-1', operatorId: 'op-1', value: 'Home page' },
+            ],
+          },
+        ],
+      };
+
+      const result = await service.preview(dto);
+      expect(result).toEqual(mockVariants);
+      expect(repository.compileVariantRowCondition).toHaveBeenCalledWith(
+        'title',
+        'EQUALS',
+        'Home page',
+      );
+      expect(repository.executePreview).toHaveBeenCalledWith(
+        [],
+        [],
+        500,
+        ['mock-combined-rule'],
+      );
+    });
+
+    it('should apply condition-based include and exclude rules in preview', async () => {
+      const dto: PreviewCollectionDto = {
+        collectionRules: [
+          {
+            targetType: CollectionTargetType.PRODUCT,
+            actionType: CollectionActionType.INCLUDE,
+            matchType: CollectionMatchType.ANY,
+            priority: 0,
+            conditions: [
+              {
+                attributeId: 'attr-1',
+                operatorId: 'op-1',
+                value: 'Phone',
+              },
+            ],
+          },
+          {
+            targetType: CollectionTargetType.PRODUCT,
+            actionType: CollectionActionType.EXCLUDE,
+            matchType: CollectionMatchType.ANY,
+            priority: 1,
+            conditions: [
+              {
+                attributeId: 'attr-1',
+                operatorId: 'op-1',
+                value: 'Case',
+              },
+            ],
+          },
+        ],
+      };
+
+      await service.preview(dto);
+
+      expect(repository.compileCondition).toHaveBeenCalledTimes(2);
+      expect(repository.executePreview).toHaveBeenCalledWith(
+        ['mock-combined-rule'],
+        ['mock-combined-rule'],
+        500,
+        [],
+      );
     });
 
     it('should sort rules by priority before compiling', async () => {

@@ -10,11 +10,14 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Info, X } from "lucide-react";
+import { ApiError } from "@/lib/api-client";
 import type {
   ApiBrand,
   ApiCategory,
   ApiCollection,
+  ApiTag,
 } from "../../_api/products.api";
+import { fetchTags } from "../../_api/products.api";
 
 export interface ProductOrganizationCardProps {
   category: string;
@@ -31,6 +34,7 @@ export interface ProductOrganizationCardProps {
   onAddCollection?: (collection: string) => void;
   onRemoveCollection?: (collection: string) => void;
   onAddTag?: (tag: string) => void;
+  onCreateTag?: (tag: string) => Promise<ApiTag>;
   onRemoveTag?: (tag: string) => void;
 }
 
@@ -49,15 +53,68 @@ export function ProductOrganizationCard({
   onAddCollection,
   onRemoveCollection,
   onAddTag,
+  onCreateTag,
   onRemoveTag,
 }: ProductOrganizationCardProps) {
   const [tagInput, setTagInput] = React.useState("");
+  const [tagOptions, setTagOptions] = React.useState<ApiTag[]>([]);
+  const [tagsLoaded, setTagsLoaded] = React.useState(false);
+  const [isLoadingTags, setIsLoadingTags] = React.useState(false);
+  const [isCreatingTag, setIsCreatingTag] = React.useState(false);
+  const [tagError, setTagError] = React.useState("");
+  const [tagMenuOpen, setTagMenuOpen] = React.useState(false);
 
-  function handleAddTagKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter" && tagInput.trim()) {
-      e.preventDefault();
-      onAddTag?.(tagInput.trim());
-      setTagInput("");
+  async function loadTags() {
+    if (tagsLoaded || isLoadingTags) return;
+    setIsLoadingTags(true);
+    setTagError("");
+    try {
+      const result = await fetchTags();
+      const unique = new Map<string, ApiTag>();
+      for (const item of result) {
+        const key = item.value.trim().toLocaleLowerCase();
+        if (key && !unique.has(key)) unique.set(key, item);
+      }
+      setTagOptions(Array.from(unique.values()));
+      setTagsLoaded(true);
+    } catch (error) {
+      setTagError(error instanceof ApiError ? error.message : "Could not load tags.");
+    } finally {
+      setIsLoadingTags(false);
+    }
+  }
+
+  const matchingTags = tagOptions.filter((option) =>
+    option.value.toLocaleLowerCase().includes(tagInput.trim().toLocaleLowerCase()) &&
+    !tags.some((selected) => selected.trim().toLocaleLowerCase() === option.value.trim().toLocaleLowerCase())
+  );
+
+  function addSelectedTag(value: string) {
+    const trimmed = value.trim();
+    if (!trimmed || tags.some((selected) => selected.trim().toLocaleLowerCase() === trimmed.toLocaleLowerCase())) return;
+    onAddTag?.(trimmed);
+    setTagInput("");
+  }
+
+  async function confirmTag() {
+    const value = tagInput.trim();
+    if (!value || isCreatingTag) return;
+    const existing = tagOptions.find((option) => option.value.trim().toLocaleLowerCase() === value.toLocaleLowerCase());
+    if (existing) {
+      addSelectedTag(existing.value);
+      return;
+    }
+    if (!onCreateTag) return;
+    setIsCreatingTag(true);
+    setTagError("");
+    try {
+      const created = await onCreateTag(value);
+      setTagOptions((current) => current.some((option) => option.value.toLocaleLowerCase() === created.value.toLocaleLowerCase()) ? current : [...current, created]);
+      addSelectedTag(created.value);
+    } catch (error) {
+      setTagError(error instanceof ApiError ? error.message : "Could not create tag.");
+    } finally {
+      setIsCreatingTag(false);
     }
   }
 
@@ -80,7 +137,7 @@ export function ProductOrganizationCard({
               ) : (
                 categories.map((cat) => (
                   <SelectItem key={cat.id} value={cat.id}>
-                    {cat.name || cat.title || cat.slug || cat.id}
+                    {cat.title || cat.label || cat.name || cat.color || cat.slug || cat.id}
                   </SelectItem>
                 ))
               )}
@@ -193,6 +250,7 @@ export function ProductOrganizationCard({
                   {onRemoveTag && (
                     <button
                       type="button"
+                      aria-label={`Remove ${tag}`}
                       onClick={() => onRemoveTag(tag)}
                       className="hover:text-rose-600"
                     >
@@ -203,13 +261,40 @@ export function ProductOrganizationCard({
               ))}
             </div>
           )}
-          <Input
-            value={tagInput}
-            onChange={(e) => setTagInput(e.target.value)}
-            onKeyDown={handleAddTagKeyDown}
-            placeholder="Vintage, cotton, summer"
-            className="border-neutral-300 text-xs"
-          />
+          <div className="relative">
+            <Input
+              value={tagInput}
+              onFocus={() => { setTagMenuOpen(true); void loadTags(); }}
+              onChange={(e) => { setTagInput(e.target.value); setTagMenuOpen(true); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") { e.preventDefault(); void confirmTag(); }
+                if (e.key === "Backspace" && !tagInput && tags.length) onRemoveTag?.(tags[tags.length - 1]);
+                if (e.key === "Escape") setTagMenuOpen(false);
+              }}
+              onBlur={() => window.setTimeout(() => setTagMenuOpen(false), 120)}
+              placeholder="Search or add a tag"
+              className="border-neutral-300 text-xs"
+              aria-expanded={tagMenuOpen}
+              aria-autocomplete="list"
+            />
+            {tagMenuOpen && (
+              <div className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-md border border-neutral-200 bg-white py-1 shadow-lg">
+                {isLoadingTags ? <p className="px-3 py-2 text-xs text-neutral-500">Loading tags…</p> : null}
+                {!isLoadingTags && matchingTags.map((option) => (
+                  <button key={option.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => addSelectedTag(option.value)} className="block w-full px-3 py-2 text-left text-xs hover:bg-neutral-100">
+                    {option.value}
+                  </button>
+                ))}
+                {!isLoadingTags && tagInput.trim() && !tags.some((selected) => selected.toLowerCase() === tagInput.trim().toLowerCase()) && !tagOptions.some((option) => option.value.toLowerCase() === tagInput.trim().toLowerCase()) && (
+                  <button type="button" disabled={isCreatingTag} onMouseDown={(e) => e.preventDefault()} onClick={() => void confirmTag()} className="block w-full px-3 py-2 text-left text-xs text-blue-700 hover:bg-neutral-100">
+                    {isCreatingTag ? "Creating tag…" : `Create “${tagInput.trim()}”`}
+                  </button>
+                )}
+                {!isLoadingTags && !tagInput.trim() && matchingTags.length === 0 && <p className="px-3 py-2 text-xs text-neutral-500">No more tags available.</p>}
+              </div>
+            )}
+          </div>
+          {tagError && <p role="alert" className="mt-1 text-xs text-rose-600">{tagError}</p>}
         </FormField>
       </div>
     </AdminCard>

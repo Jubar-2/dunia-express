@@ -97,4 +97,23 @@ describe('AccessTokenStrategy', () => {
     const result = await strategy.validate(validPayload);
     expect(result).toEqual({ id: 'u-1', email: 'user@example.com' });
   });
+
+  it('should extract JWT from HttpOnly accessToken cookie first, falling back to Bearer header', () => {
+    const extractor = (strategy as any)._jwtFromRequest;
+    expect(
+      extractor({ cookies: { accessToken: 'cookie.jwt' }, headers: {} }),
+    ).toBe('cookie.jwt');
+    expect(
+      extractor({
+        cookies: { accessToken: 'cookie.jwt' },
+        headers: { authorization: 'Bearer header.jwt' },
+      }),
+    ).toBe('cookie.jwt');
+    expect(
+      extractor({
+        cookies: {},
+        headers: { authorization: 'Bearer header.jwt' },
+      }),
+    ).toBe('header.jwt');
+  });
 });

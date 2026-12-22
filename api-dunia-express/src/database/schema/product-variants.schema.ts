@@ -12,6 +12,8 @@ import { productVariantAttributeValues } from './product-variant-attribute-value
 import { price } from './price.schema.js';
 import { productCosting } from './product-costing.schema.js';
 import { productVariantImage } from './product-variant-image.schema.js';
+import { inventory } from './inventory.schema.js';
+import { collectionVariants } from './collection-variants.schema.js';
 
 export const productVariants = pgTable(
   'product_variants',
@@ -20,7 +22,8 @@ export const productVariants = pgTable(
     productId: uuid('product_id')
       .notNull()
       .references(() => products.id, { onDelete: 'cascade' }),
-    sku: varchar('sku', { length: 100 }).notNull().unique(),
+    sku: varchar('sku', { length: 100 }).unique(),
+    barcode: varchar('barcode', { length: 100 }),
     priceId: uuid('price_id')
       .notNull()
       .references(() => price.id, { onDelete: 'restrict' }),
@@ -29,6 +32,7 @@ export const productVariants = pgTable(
   (t) => [
     index('product_variants_product_id_idx').on(t.productId),
     index('product_variants_sku_idx').on(t.sku),
+    index('product_variants_barcode_idx').on(t.barcode),
     index('product_variants_price_id_idx').on(t.priceId),
   ],
 );
@@ -46,7 +50,9 @@ export const productVariantsRelations = relations(
     }),
     costing: one(productCosting),
     image: one(productVariantImage),
+    inventory: many(inventory),
     attributeValues: many(productVariantAttributeValues),
+    collectionVariants: many(collectionVariants),
   }),
 );
 

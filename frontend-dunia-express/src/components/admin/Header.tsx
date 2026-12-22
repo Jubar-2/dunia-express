@@ -1,10 +1,25 @@
+"use client";
+
+import * as React from "react";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Bell, Bot, Search } from "lucide-react";
+import { Bell, Bot, LogOut, Search } from "lucide-react";
+import { logoutAdmin } from "@/app/auth/_api/auth.api";
 import Logo from "@/assets/logo/DuniaLogo.png"
 import Image from "next/image";
 
 function Header() {
+    const [loggingOut, setLoggingOut] = React.useState(false);
+
+    async function handleLogout() {
+        if (loggingOut) return;
+        setLoggingOut(true);
+        try {
+            await logoutAdmin();
+        } catch {
+            setLoggingOut(false);
+        }
+    }
     return (
         <header className="flex h-14 shrink-0 items-center justify-between bg-black px-4">
             <div className="flex items-center gap-6">
@@ -41,6 +56,16 @@ function Header() {
                     </Avatar>
                     <span className="text-xs text-neutral-200">AI Amara shop</span>
                 </div>
+                <button
+                    type="button"
+                    onClick={handleLogout}
+                    disabled={loggingOut}
+                    aria-label="Sign out"
+                    className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-neutral-300 hover:bg-neutral-800 hover:text-white disabled:opacity-50"
+                >
+                    <LogOut className="h-4 w-4" />
+                    <span>{loggingOut ? "Signing out…" : "Sign out"}</span>
+                </button>
             </div>
         </header>
     )

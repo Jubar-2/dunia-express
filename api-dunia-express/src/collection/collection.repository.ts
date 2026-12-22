@@ -10,17 +10,21 @@ import {
   gte,
   ilike,
   inArray,
+  isNotNull,
+  isNull,
   lt,
   lte,
   ne,
   not,
   or,
+  sql,
   type SQL,
 } from 'drizzle-orm';
 import { DRIZZLE, type DrizzleDB } from '../database/database.constants.js';
 import {
   collections,
   type Collection,
+  type CollectionStatus,
 } from '../database/schema/collections.schema.js';
 import { collectionRules } from '../database/schema/collection-rules.schema.js';
 import { conditions } from '../database/schema/conditions.schema.js';
@@ -29,6 +33,7 @@ import {
   conditionsAttributes,
   type ConditionsAttribute,
 } from '../database/schema/conditions-attributes.schema.js';
+import { conditionsAttributesOperator } from '../database/schema/conditions-attributes-operator.schema.js';
 import {
   conditionsOperator,
   type ConditionsOperator,
@@ -36,9 +41,22 @@ import {
 import { products, type Product } from '../database/schema/products.schema.js';
 import { productVariants } from '../database/schema/product-variants.schema.js';
 import { price } from '../database/schema/price.schema.js';
+import {
+  productImages,
+  type ProductImage,
+} from '../database/schema/product-images.schema.js';
+import { productVariantImage } from '../database/schema/product-variant-image.schema.js';
 import { collectionProducts } from '../database/schema/collection-products.schema.js';
+import { collectionProductSources, type CollectionProductSourceType } from '../database/schema/collection-product-sources.schema.js';
+import { collectionVariants } from '../database/schema/collection-variants.schema.js';
+import { productVariantAttributeValues } from '../database/schema/product-variant-attribute-values.schema.js';
+import { variantAttributeValues } from '../database/schema/variant-attribute-values.schema.js';
+import { variantAttributes } from '../database/schema/variant-attributes.schema.js';
+import { inventory } from '../database/schema/inventory.schema.js';
 import { setCategory } from '../database/schema/set-category.schema.js';
 import { brands } from '../database/schema/brand.schema.js';
+import { tag } from '../database/schema/tag.schema.js';
+import { tagList } from '../database/schema/tag-list.schema.js';
 import {
   CollectionMatchType,
   CreateCollectionRuleDto,
@@ -49,6 +67,10 @@ import { CollectionQueryDto } from './dto/collection-query.dto.js';
 export const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+export type ConditionAttributeMetadata = ConditionsAttribute & {
+  operators: ConditionsOperator[];
+};
+
 // Explicit whitelisted column mappings to prevent untrusted column access
 const PRODUCT_COLUMNS: Record<string, any> = {
   title: products.title,
@@ -56,21 +78,23 @@ const PRODUCT_COLUMNS: Record<string, any> = {
   status: products.status,
   producttype: products.productType,
   productType: products.productType,
-  regularprice: products.regularPrice,
-  regularPrice: products.regularPrice,
-  price: products.regularPrice,
-  offerprice: products.offerPrice,
-  offerPrice: products.offerPrice,
+  regularprice: price.regularPrice,
+  regularPrice: price.regularPrice,
+  price: price.regularPrice,
+  offerprice: price.compareAtPrice,
+  offerPrice: price.compareAtPrice,
+  compareatprice: price.compareAtPrice,
+  compareAtPrice: price.compareAtPrice,
   description: products.description,
   brandid: products.brandId,
   brandId: products.brandId,
   vendor: products.brandId,
   brand: products.brandId,
-  tag: products.metaKeywords,
-  tags: products.metaKeywords,
+  tag: tagList.value,
+  tags: tagList.value,
   metakeywords: products.metaKeywords,
   metaKeywords: products.metaKeywords,
-  type: products.slug,
+  type: products.productType,
   createdat: products.createdAt,
   createdAt: products.createdAt,
   updatedat: products.updatedAt,
@@ -82,12 +106,12 @@ const VARIANT_COLUMNS: Record<string, any> = {
   varianttitle: productVariants.sku,
   variantTitle: productVariants.sku,
   price: price.regularPrice,
-  compareatprice: productVariants.compareAtPrice,
-  compareAtPrice: productVariants.compareAtPrice,
-  quantity: productVariants.quantity,
-  inventorystock: productVariants.quantity,
-  inventoryStock: productVariants.quantity,
-  weight: productVariants.quantity,
+  compareatprice: price.compareAtPrice,
+  compareAtPrice: price.compareAtPrice,
+  quantity: sql`0`,
+  inventorystock: sql`0`,
+  inventoryStock: sql`0`,
+  weight: sql`0`,
 };
 
 const COLLECTION_COLUMNS: Record<string, any> = {
@@ -95,6 +119,69 @@ const COLLECTION_COLUMNS: Record<string, any> = {
   collectionId: collectionProducts.collectionId,
   id: collectionProducts.collectionId,
 };
+
+// Attributes that must be evaluated against the products table (and its relations)
+// even when used inside a VARIANT collection rule.
+const PRODUCT_LEVEL_VARIANT_ATTRIBUTES = new Set([
+  'status',
+  'title',
+  'tag',
+  'tags',
+  'type',
+  'producttype',
+  'category',
+]);
+
+export interface PreviewVariantSummary {
+  id: string;
+  productId: string;
+  sku: string | null;
+  price: string | null;
+  compareAtPrice: string | null;
+  image: string | null;
+  altText: string | null;
+}
+
+export type PreviewProduct = Product & {
+  itemType?: 'PRODUCT';
+  regularPrice: string | null;
+  images: ProductImage[];
+  variants: PreviewVariantSummary[];
+};
+
+export interface PreviewVariantItem {
+  itemType: 'VARIANT';
+  id: string;
+  variantId: string;
+  productId: string;
+  title: string;
+  productTitle: string;
+  sku: string | null;
+  status: string;
+  regularPrice: string | null;
+  price: string | null;
+  compareAtPrice: string | null;
+  image: string | null;
+  altText: string | null;
+  images: ProductImage[];
+  variants: PreviewVariantSummary[];
+}
+
+export type PreviewItem = PreviewProduct | PreviewVariantItem;
+
+export interface CollectionVariantDetail {
+  id: string;
+  variantId: string;
+  productId: string;
+  title: string;
+  productTitle: string;
+  sku: string | null;
+  price: string | null;
+  compareAtPrice: string | null;
+  image: string | null;
+  altText: string | null;
+  sourceType: CollectionProductSourceType;
+}
 
 export interface ConditionDetail {
   id: string;
@@ -152,7 +239,48 @@ export interface CollectionDetail {
   totalProductNumber: number;
   createdAt: Date;
   updatedAt: Date;
+  productIds: string[];
+  products: Array<{
+    id: string;
+    productId: string;
+    sources: CollectionProductSourceType[];
+  }>;
+  variantIds: string[];
+  variants: CollectionVariantDetail[];
   rules: CollectionRuleDetail[];
+}
+
+const PRODUCT_SOURCE_PRIORITY: Record<CollectionProductSourceType, number> = {
+  MANUAL: 3,
+  CONDITION: 2,
+  COLLECTION: 1,
+};
+
+/** Selects a single source using priority: MANUAL > CONDITION > COLLECTION. */
+export function selectHighestPrioritySource(
+  sources: Iterable<CollectionProductSourceType>,
+): CollectionProductSourceType | null {
+  let best: CollectionProductSourceType | null = null;
+  for (const source of sources) {
+    if (
+      best === null ||
+      PRODUCT_SOURCE_PRIORITY[source] > PRODUCT_SOURCE_PRIORITY[best]
+    ) {
+      best = source;
+    }
+  }
+  return best;
+}
+
+/** Removes excluded automatic membership while preserving any manual origin. */
+export function applyProductExcludePriority(
+  sourcesByProduct: Map<string, Set<CollectionProductSourceType>>,
+  excludedProductIds: Iterable<string>,
+): void {
+  for (const productId of excludedProductIds) {
+    const sources = sourcesByProduct.get(productId);
+    if (sources && !sources.has('MANUAL')) sourcesByProduct.delete(productId);
+  }
 }
 
 @Injectable()
@@ -163,6 +291,357 @@ export class CollectionRepository {
   // CRUD Operations
   // -------------------------------------------------------------
 
+  private async deleteCollectionRelatedData(
+    tx: DrizzleDB,
+    collectionId: string,
+  ): Promise<void> {
+    const existingProducts = await tx
+      .select({ id: collectionProducts.id })
+      .from(collectionProducts)
+      .where(eq(collectionProducts.collectionId, collectionId));
+    const existingCollectionProductIds = existingProducts.map((row) => row.id);
+    if (existingCollectionProductIds.length > 0) {
+      await tx
+        .delete(collectionProductSources)
+        .where(
+          inArray(
+            collectionProductSources.collectionProductId,
+            existingCollectionProductIds,
+          ),
+        );
+    }
+
+    await tx
+      .delete(collectionProducts)
+      .where(eq(collectionProducts.collectionId, collectionId));
+
+    await tx
+      .delete(collectionVariants)
+      .where(eq(collectionVariants.collectionId, collectionId));
+
+    const existingRules = await tx
+      .select({ id: collectionRules.id })
+      .from(collectionRules)
+      .where(eq(collectionRules.collectionId, collectionId));
+    const existingRuleIds = existingRules.map((row) => row.id);
+    if (existingRuleIds.length > 0) {
+      await tx
+        .delete(collectionRuleReferences)
+        .where(inArray(collectionRuleReferences.ruleId, existingRuleIds));
+      await tx
+        .delete(conditions)
+        .where(inArray(conditions.ruleId, existingRuleIds));
+    }
+
+    await tx
+      .delete(collectionRules)
+      .where(eq(collectionRules.collectionId, collectionId));
+  }
+
+  private async insertCollectionRelatedData(
+    tx: DrizzleDB,
+    collectionId: string,
+    rulesData: CreateCollectionRuleDto[] | undefined,
+    membership: {
+      manualProductIds: string[];
+      manualVariantIds?: string[];
+      collectionIds: string[];
+      excludedCollectionIds?: string[];
+      productIncludeClauses: SQL[];
+      productExcludeClauses: SQL[];
+      variantIncludeClauses: SQL[];
+    },
+  ): Promise<void> {
+    if (rulesData && rulesData.length > 0) {
+      for (const rule of rulesData) {
+        const [createdRule] = await tx
+          .insert(collectionRules)
+          .values({
+            collectionId,
+            targetType: rule.targetType,
+            actionType: rule.actionType,
+            matchType: rule.matchType,
+            position: rule.priority ?? 0,
+          })
+          .returning();
+
+        if (rule.conditions && rule.conditions.length > 0) {
+          const conditionValues = rule.conditions.map((c) => ({
+            ruleId: createdRule.id,
+            targetType: rule.targetType,
+            attributeId: c.attributeId,
+            operatorId: c.operatorId,
+            value: c.value,
+          }));
+
+          await tx.insert(conditions).values(conditionValues);
+        }
+      }
+    }
+
+    const manualIds = [...new Set(membership.manualProductIds)];
+    const manualVariantIds = [...new Set(membership.manualVariantIds ?? [])];
+    const referenceIds = [...new Set(membership.collectionIds)];
+    const excludedCollectionIds = [
+      ...new Set(membership.excludedCollectionIds ?? []),
+    ];
+    const legacyReferenceIds = (rulesData ?? [])
+      .filter(
+        (rule) =>
+          rule.targetType === CollectionTargetType.COLLECTION &&
+          rule.actionType !== 'EXCLUDE',
+      )
+      .flatMap((rule) => rule.conditions ?? [])
+      .map((condition) => condition.value);
+    const allReferenceIds = [...new Set([...referenceIds, ...legacyReferenceIds])];
+    for (const id of manualIds) {
+      if (!UUID_REGEX.test(id)) throw new BadRequestException(`Invalid product ID: '${id}'`);
+    }
+    for (const id of manualVariantIds) {
+      if (!UUID_REGEX.test(id)) throw new BadRequestException(`Invalid variant ID: '${id}'`);
+    }
+    for (const id of [...allReferenceIds, ...excludedCollectionIds]) {
+      if (!UUID_REGEX.test(id)) throw new BadRequestException(`Invalid collection reference ID: '${id}'`);
+    }
+    if (manualIds.length) {
+      const found = await tx
+        .select({ id: products.id })
+        .from(products)
+        .where(inArray(products.id, manualIds));
+      if (found.length !== manualIds.length) {
+        const foundIds = new Set(found.map((row) => row.id));
+        throw new BadRequestException(
+          `Invalid product reference(s): ${manualIds.filter((id) => !foundIds.has(id)).join(', ')}`,
+        );
+      }
+    }
+    if (manualVariantIds.length) {
+      const foundVariants = await tx
+        .select({ id: productVariants.id })
+        .from(productVariants)
+        .where(inArray(productVariants.id, manualVariantIds));
+      if (foundVariants.length !== manualVariantIds.length) {
+        const foundIds = new Set(foundVariants.map((row) => row.id));
+        throw new BadRequestException(
+          `Invalid variant reference(s): ${manualVariantIds.filter((id) => !foundIds.has(id)).join(', ')}`,
+        );
+      }
+    }
+
+    const sourceByProduct = new Map<string, Set<CollectionProductSourceType>>();
+    const addSource = (id: string, source: CollectionProductSourceType) => {
+      const sources = sourceByProduct.get(id) ?? new Set<CollectionProductSourceType>();
+      sources.add(source);
+      sourceByProduct.set(id, sources);
+    };
+    for (const id of manualIds) addSource(id, 'MANUAL');
+
+    if (membership.productIncludeClauses.length) {
+      const rows = await tx
+        .select({ id: products.id })
+        .from(products)
+        .where(or(...membership.productIncludeClauses));
+      for (const row of rows) addSource(row.id, 'CONDITION');
+    }
+    let nextPosition = rulesData?.length ?? 0;
+    if (allReferenceIds.length) {
+      const referenced = await tx
+        .select({ id: collections.id })
+        .from(collections)
+        .where(inArray(collections.id, allReferenceIds));
+      if (referenced.length !== allReferenceIds.length) {
+        const foundIds = new Set(referenced.map((row) => row.id));
+        throw new BadRequestException(
+          `Invalid collection reference(s): ${allReferenceIds.filter((id) => !foundIds.has(id)).join(', ')}`,
+        );
+      }
+      const sourceRule = await tx
+        .insert(collectionRules)
+        .values({
+          collectionId,
+          targetType: CollectionTargetType.COLLECTION,
+          actionType: 'INCLUDE',
+          matchType: 'ANY',
+          position: nextPosition++,
+        })
+        .returning();
+      await tx
+        .insert(collectionRuleReferences)
+        .values(
+          allReferenceIds.map((referencedCollectionId) => ({
+            ruleId: sourceRule[0].id,
+            referencedCollectionId,
+          })),
+        )
+        .onConflictDoNothing();
+      const referencedProducts = await tx
+        .select({ productId: collectionProducts.productId })
+        .from(collectionProducts)
+        .where(inArray(collectionProducts.collectionId, allReferenceIds));
+      for (const row of referencedProducts) addSource(row.productId, 'COLLECTION');
+    }
+
+    const excludedCollectionProductIds = new Set<string>();
+    const excludedCollectionVariantIds = new Set<string>();
+    if (excludedCollectionIds.length) {
+      const referencedExcluded = await tx
+        .select({ id: collections.id })
+        .from(collections)
+        .where(inArray(collections.id, excludedCollectionIds));
+      if (referencedExcluded.length !== excludedCollectionIds.length) {
+        const foundIds = new Set(referencedExcluded.map((row) => row.id));
+        throw new BadRequestException(
+          `Invalid excluded collection reference(s): ${excludedCollectionIds.filter((id) => !foundIds.has(id)).join(', ')}`,
+        );
+      }
+      const excludeSourceRule = await tx
+        .insert(collectionRules)
+        .values({
+          collectionId,
+          targetType: CollectionTargetType.COLLECTION,
+          actionType: 'EXCLUDE',
+          matchType: 'ANY',
+          position: nextPosition++,
+        })
+        .returning();
+      await tx
+        .insert(collectionRuleReferences)
+        .values(
+          excludedCollectionIds.map((referencedCollectionId) => ({
+            ruleId: excludeSourceRule[0].id,
+            referencedCollectionId,
+          })),
+        )
+        .onConflictDoNothing();
+      const excludedCollectionProducts = await tx
+        .select({ productId: collectionProducts.productId })
+        .from(collectionProducts)
+        .where(inArray(collectionProducts.collectionId, excludedCollectionIds));
+      for (const row of excludedCollectionProducts) {
+        excludedCollectionProductIds.add(row.productId);
+      }
+      applyProductExcludePriority(
+        sourceByProduct,
+        excludedCollectionProductIds,
+      );
+      const excludedCollectionVariants = await tx
+        .select({ variantId: collectionVariants.variantId })
+        .from(collectionVariants)
+        .where(inArray(collectionVariants.collectionId, excludedCollectionIds));
+      for (const row of excludedCollectionVariants) {
+        excludedCollectionVariantIds.add(row.variantId);
+      }
+    }
+
+    const automaticIds = [...sourceByProduct.entries()]
+      .filter(([, sourceTypes]) => !sourceTypes.has('MANUAL'))
+      .map(([id]) => id);
+    if (automaticIds.length && membership.productExcludeClauses.length) {
+      const excluded = await tx
+        .select({ id: products.id })
+        .from(products)
+        .where(
+          and(
+            inArray(products.id, automaticIds),
+            or(...membership.productExcludeClauses),
+          ),
+        );
+      applyProductExcludePriority(sourceByProduct, excluded.map((row) => row.id));
+    }
+
+    const productIds = [...sourceByProduct.keys()];
+    if (productIds.length) {
+      const inserted = await tx
+        .insert(collectionProducts)
+        .values(productIds.map((productId) => ({ collectionId, productId })))
+        .onConflictDoNothing()
+        .returning({
+          id: collectionProducts.id,
+          productId: collectionProducts.productId,
+        });
+      const existing =
+        inserted.length === productIds.length
+          ? inserted
+          : await tx
+              .select({
+                id: collectionProducts.id,
+                productId: collectionProducts.productId,
+              })
+              .from(collectionProducts)
+              .where(eq(collectionProducts.collectionId, collectionId));
+      const collectionProductIdByProductId = new Map(
+        existing.map((row) => [row.productId, row.id]),
+      );
+      const sourceRows = productIds.flatMap((productId) => {
+        const selectedSource = selectHighestPrioritySource(
+          sourceByProduct.get(productId) ?? [],
+        );
+        if (!selectedSource) return [];
+        return [
+          {
+            collectionProductId: collectionProductIdByProductId.get(productId)!,
+            sourceType: selectedSource,
+          },
+        ];
+      });
+      if (sourceRows.length) {
+        await tx.insert(collectionProductSources).values(sourceRows);
+      }
+    }
+
+    const sourceByVariant = new Map<string, CollectionProductSourceType>();
+    for (const variantId of manualVariantIds) {
+      sourceByVariant.set(variantId, 'MANUAL');
+    }
+    if (membership.variantIncludeClauses.length) {
+      const variantFilters: SQL[] = [or(...membership.variantIncludeClauses)!];
+      if (membership.productExcludeClauses.length) {
+        variantFilters.push(not(or(...membership.productExcludeClauses)!));
+      }
+      const matchedVariants = await tx
+        .select({
+          id: productVariants.id,
+          productId: productVariants.productId,
+        })
+        .from(productVariants)
+        .innerJoin(products, eq(productVariants.productId, products.id))
+        .leftJoin(price, eq(productVariants.priceId, price.id))
+        .where(and(...variantFilters));
+
+      for (const row of matchedVariants) {
+        if (
+          excludedCollectionVariantIds.has(row.id) ||
+          excludedCollectionProductIds.has(row.productId)
+        ) {
+          continue;
+        }
+        // Preserve MANUAL priority over automatic CONDITION membership
+        if (!sourceByVariant.has(row.id)) {
+          sourceByVariant.set(row.id, 'CONDITION');
+        }
+      }
+    }
+
+    const variantIds = [...sourceByVariant.keys()];
+    if (variantIds.length) {
+      await tx
+        .insert(collectionVariants)
+        .values(
+          variantIds.map((variantId) => ({
+            collectionId,
+            variantId,
+            sourceType: sourceByVariant.get(variantId)!,
+          })),
+        )
+        .onConflictDoNothing();
+    }
+
+    await tx
+      .update(collections)
+      .set({ totalProductNumber: productIds.length + variantIds.length })
+      .where(eq(collections.id, collectionId));
+  }
+
   /**
    * Create a collection with its rules and conditions in a single transaction.
    */
@@ -171,10 +650,20 @@ export class CollectionRepository {
       title: string;
       description?: string | null;
       thumbnail?: string | null;
-      status?: string;
+      status?: CollectionStatus;
     },
     rulesData?: CreateCollectionRuleDto[],
+    membership: {
+      manualProductIds: string[];
+      manualVariantIds?: string[];
+      collectionIds: string[];
+      excludedCollectionIds?: string[];
+      productIncludeClauses: SQL[];
+      productExcludeClauses: SQL[];
+      variantIncludeClauses: SQL[];
+    } = { manualProductIds: [], manualVariantIds: [], collectionIds: [], excludedCollectionIds: [], productIncludeClauses: [], productExcludeClauses: [], variantIncludeClauses: [] },
   ): Promise<CollectionDetail> {
+    console.log('Creating collection with data:', collectionData, 'rules:', rulesData, 'membership:', membership);
     return this.db.transaction(async (tx) => {
       const [createdCollection] = await tx
         .insert(collections)
@@ -186,55 +675,12 @@ export class CollectionRepository {
         })
         .returning();
 
-      if (rulesData && rulesData.length > 0) {
-        for (const rule of rulesData) {
-          const [createdRule] = await tx
-            .insert(collectionRules)
-            .values({
-              collectionId: createdCollection.id,
-              targetType: rule.targetType,
-              actionType: rule.actionType,
-              matchType: rule.matchType,
-              position: rule.priority ?? 0,
-            })
-            .returning();
-
-          if (rule.conditions && rule.conditions.length > 0) {
-            const conditionValues = rule.conditions.map((c) => ({
-              ruleId: createdRule.id,
-              targetType: rule.targetType,
-              attributeId: c.attributeId,
-              operatorId: c.operatorId,
-              value: c.value,
-            }));
-
-            await tx.insert(conditions).values(conditionValues);
-
-            // If rule targets COLLECTION, record reference
-            if (rule.targetType === CollectionTargetType.COLLECTION) {
-              for (const c of rule.conditions) {
-                if (UUID_REGEX.test(c.value)) {
-                  const [refCol] = await tx
-                    .select({ id: collections.id })
-                    .from(collections)
-                    .where(eq(collections.id, c.value))
-                    .limit(1);
-
-                  if (refCol) {
-                    await tx
-                      .insert(collectionRuleReferences)
-                      .values({
-                        ruleId: createdRule.id,
-                        referencedCollectionId: refCol.id,
-                      })
-                      .onConflictDoNothing();
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
+      await this.insertCollectionRelatedData(
+        tx,
+        createdCollection.id,
+        rulesData,
+        membership,
+      );
 
       const fullDetail = await this.findCollectionById(
         createdCollection.id,
@@ -264,8 +710,8 @@ export class CollectionRepository {
 
     const conditionsList: SQL[] = [];
 
-    if (query?.status && query.status.trim()) {
-      conditionsList.push(eq(collections.status, query.status.trim()));
+    if (query?.status) {
+      conditionsList.push(eq(collections.status, query.status));
     }
 
     if (query?.search && query.search.trim()) {
@@ -324,6 +770,74 @@ export class CollectionRepository {
 
     if (!col) return null;
 
+    const collectionProductRows = await client
+      .select({ id: collectionProducts.id, productId: collectionProducts.productId })
+      .from(collectionProducts)
+      .where(eq(collectionProducts.collectionId, id));
+    const productIds = collectionProductRows.map((row) => row.productId);
+    const sourceRows = collectionProductRows.length
+      ? await client.select({ collectionProductId: collectionProductSources.collectionProductId, sourceType: collectionProductSources.sourceType })
+          .from(collectionProductSources)
+          .where(inArray(collectionProductSources.collectionProductId, collectionProductRows.map((row) => row.id)))
+      : [];
+    const sourcesByProductRowId = new Map<string, CollectionProductSourceType[]>();
+    for (const row of sourceRows) {
+      const sources = sourcesByProductRowId.get(row.collectionProductId) ?? [];
+      sources.push(row.sourceType);
+      sourcesByProductRowId.set(row.collectionProductId, sources);
+    }
+    const productDetails = collectionProductRows.map((row) => ({
+      id: row.id,
+      productId: row.productId,
+      sources: sourcesByProductRowId.get(row.id) ?? [],
+    }));
+
+    const rawCollectionVariants = await client
+      .select({
+        id: collectionVariants.id,
+        variantId: collectionVariants.variantId,
+        productId: productVariants.productId,
+        productTitle: products.title,
+        productStatus: products.status,
+        sku: productVariants.sku,
+        regularPrice: price.regularPrice,
+        compareAtPrice: price.compareAtPrice,
+        image: productVariantImage.image,
+        altText: productVariantImage.altText,
+        sourceType: collectionVariants.sourceType,
+      })
+      .from(collectionVariants)
+      .innerJoin(
+        productVariants,
+        eq(collectionVariants.variantId, productVariants.id),
+      )
+      .innerJoin(products, eq(productVariants.productId, products.id))
+      .leftJoin(price, eq(productVariants.priceId, price.id))
+      .leftJoin(
+        productVariantImage,
+        eq(productVariantImage.variantId, productVariants.id),
+      )
+      .where(eq(collectionVariants.collectionId, id));
+    const enrichedVariants = rawCollectionVariants.length
+      ? await this.enrichVariantRows(client, rawCollectionVariants)
+      : [];
+    const variantDetails: CollectionVariantDetail[] = rawCollectionVariants.map(
+      (row, index) => ({
+        id: row.id,
+        variantId: row.variantId,
+        productId: row.productId,
+        title: enrichedVariants[index].title,
+        productTitle: row.productTitle,
+        sku: row.sku,
+        price: row.regularPrice ?? null,
+        compareAtPrice: row.compareAtPrice ?? null,
+        image: enrichedVariants[index].image,
+        altText: enrichedVariants[index].altText,
+        sourceType: row.sourceType,
+      }),
+    );
+    const variantIds = variantDetails.map((row) => row.variantId);
+
     // Fetch rules for this collection, ordered by position (priority) ascending
     const rules = await client
       .select()
@@ -334,6 +848,10 @@ export class CollectionRepository {
     if (rules.length === 0) {
       return {
         ...col,
+        productIds,
+        products: productDetails,
+        variantIds,
+        variants: variantDetails,
         rules: [],
       };
     }
@@ -456,12 +974,16 @@ export class CollectionRepository {
 
     return {
       ...col,
+      productIds,
+      products: productDetails,
+      variantIds,
+      variants: variantDetails,
       rules: detailedRules,
     };
   }
 
   /**
-   * Update collection and optionally replace its rules in a transaction.
+   * Update collection and replace all related records in a single transaction.
    */
   async updateCollection(
     id: string,
@@ -469,9 +991,21 @@ export class CollectionRepository {
       title?: string;
       description?: string | null;
       thumbnail?: string | null;
-      status?: string;
+      status?: CollectionStatus;
+      metaTitle?: string | null;
+      metaDescription?: string | null;
+      metaKeywords?: string | null;
     },
     rulesData?: CreateCollectionRuleDto[],
+    membership: {
+      manualProductIds: string[];
+      manualVariantIds?: string[];
+      collectionIds: string[];
+      excludedCollectionIds?: string[];
+      productIncludeClauses: SQL[];
+      productExcludeClauses: SQL[];
+      variantIncludeClauses: SQL[];
+    } = { manualProductIds: [], manualVariantIds: [], collectionIds: [], excludedCollectionIds: [], productIncludeClauses: [], productExcludeClauses: [], variantIncludeClauses: [] },
   ): Promise<CollectionDetail | null> {
     return this.db.transaction(async (tx) => {
       // 1. Check existence
@@ -485,7 +1019,7 @@ export class CollectionRepository {
         return null;
       }
 
-      // 2. Partial updates to collection fields
+      // 2. Update main collection fields (preserving collection ID)
       const fieldsToUpdate: Record<string, any> = {};
       if (updateData.title !== undefined)
         fieldsToUpdate.title = updateData.title.trim();
@@ -495,6 +1029,12 @@ export class CollectionRepository {
         fieldsToUpdate.thumbnail = updateData.thumbnail?.trim() ?? null;
       if (updateData.status !== undefined)
         fieldsToUpdate.status = updateData.status;
+      if (updateData.metaTitle !== undefined)
+        fieldsToUpdate.metaTitle = updateData.metaTitle?.trim() ?? null;
+      if (updateData.metaDescription !== undefined)
+        fieldsToUpdate.metaDescription = updateData.metaDescription?.trim() ?? null;
+      if (updateData.metaKeywords !== undefined)
+        fieldsToUpdate.metaKeywords = updateData.metaKeywords?.trim() ?? null;
 
       if (Object.keys(fieldsToUpdate).length > 0) {
         await tx
@@ -503,60 +1043,11 @@ export class CollectionRepository {
           .where(eq(collections.id, id));
       }
 
-      // 3. If collectionRules is provided, replace existing rules
-      if (rulesData !== undefined) {
-        await tx
-          .delete(collectionRules)
-          .where(eq(collectionRules.collectionId, id));
+      // 3. Delete all previous related data in FK-safe order
+      await this.deleteCollectionRelatedData(tx, id);
 
-        for (const rule of rulesData) {
-          const [createdRule] = await tx
-            .insert(collectionRules)
-            .values({
-              collectionId: id,
-              targetType: rule.targetType,
-              actionType: rule.actionType,
-              matchType: rule.matchType,
-              position: rule.priority ?? 0,
-            })
-            .returning();
-
-          if (rule.conditions && rule.conditions.length > 0) {
-            const conditionValues = rule.conditions.map((c) => ({
-              ruleId: createdRule.id,
-              targetType: rule.targetType,
-              attributeId: c.attributeId,
-              operatorId: c.operatorId,
-              value: c.value,
-            }));
-
-            await tx.insert(conditions).values(conditionValues);
-
-            // Handle collection target references
-            if (rule.targetType === CollectionTargetType.COLLECTION) {
-              for (const c of rule.conditions) {
-                if (UUID_REGEX.test(c.value)) {
-                  const [refCol] = await tx
-                    .select({ id: collections.id })
-                    .from(collections)
-                    .where(eq(collections.id, c.value))
-                    .limit(1);
-
-                  if (refCol) {
-                    await tx
-                      .insert(collectionRuleReferences)
-                      .values({
-                        ruleId: createdRule.id,
-                        referencedCollectionId: refCol.id,
-                      })
-                      .onConflictDoNothing();
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
+      // 4. Insert all newly submitted related data & recalculate totalProductNumber
+      await this.insertCollectionRelatedData(tx, id, rulesData, membership);
 
       return this.findCollectionById(id, tx);
     });
@@ -593,6 +1084,30 @@ export class CollectionRepository {
    */
   async findAllOperators(): Promise<ConditionsOperator[]> {
     return this.db.select().from(conditionsOperator);
+  }
+
+  /** Fetches only attributes that have an explicitly seeded operator mapping. */
+  async findConditionMetadata(): Promise<ConditionAttributeMetadata[]> {
+    const [attributes, operators, mappings] = await Promise.all([
+      this.db.select().from(conditionsAttributes),
+      this.db.select().from(conditionsOperator),
+      this.db.select().from(conditionsAttributesOperator),
+    ]);
+    const operatorsById = new Map(operators.map((operator) => [operator.id, operator]));
+    const mappedOperators = new Map<string, ConditionsOperator[]>();
+
+    for (const mapping of mappings) {
+      const operator = operatorsById.get(mapping.conditionsOperatorId);
+      if (!operator) continue;
+      const associated = mappedOperators.get(mapping.conditionsAttributesId) ?? [];
+      associated.push(operator);
+      mappedOperators.set(mapping.conditionsAttributesId, associated);
+    }
+
+    return attributes.flatMap((attribute) => {
+      const associated = mappedOperators.get(attribute.id);
+      return associated?.length ? [{ ...attribute, operators: associated }] : [];
+    });
   }
 
   /**
@@ -659,15 +1174,120 @@ export class CollectionRepository {
         return lte(column, value);
       case 'CONTAINS':
         return ilike(column, `%${value}%`);
+      case 'DOES_NOT_CONTAIN':
+        return not(ilike(column, `%${value}%`));
       case 'STARTS_WITH':
         return ilike(column, `${value}%`);
       case 'ENDS_WITH':
         return ilike(column, `%${value}`);
+      case 'IS_SET':
+        return isNotNull(column);
+      case 'IS_NOT_SET':
+        return isNull(column);
       case 'IN':
         return inArray(column, Array.isArray(value) ? value : [value]);
       default:
         throw new BadRequestException(`Unsupported operator: ${operatorCode}`);
     }
+  }
+
+  /**
+   * Compile a product-level condition against the products table and its related tables.
+   */
+  private compileProductCondition(
+    attributeName: string,
+    operatorCode: string,
+    value: any,
+  ): SQL {
+    const normKey = this.normalizeKey(attributeName);
+
+    if (normKey === 'price' || normKey === 'compareatprice') {
+      const priceColumn =
+        normKey === 'price' ? price.regularPrice : price.compareAtPrice;
+      return exists(
+        this.db
+          .select({ id: productVariants.id })
+          .from(productVariants)
+          .innerJoin(price, eq(productVariants.priceId, price.id))
+          .where(
+            and(
+              eq(productVariants.productId, products.id),
+              this.applyOperator(priceColumn, operatorCode, value),
+            ),
+          ),
+      );
+    }
+
+    if (normKey === 'inventorystock') {
+      return exists(
+        this.db
+          .select({ id: inventory.id })
+          .from(inventory)
+          .innerJoin(productVariants, eq(inventory.variantId, productVariants.id))
+          .where(
+            and(
+              eq(productVariants.productId, products.id),
+              this.applyOperator(inventory.available, operatorCode, value),
+            ),
+          ),
+      );
+    }
+
+    // Handle category relationship via set_category
+    if (normKey === 'category') {
+      return exists(
+        this.db
+          .select({ id: setCategory.id })
+          .from(setCategory)
+          .where(
+            and(
+              eq(setCategory.productId, products.id),
+              this.applyOperator(setCategory.categoryId, operatorCode, value),
+            ),
+          ),
+      );
+    }
+
+    if (normKey === 'tag' || normKey === 'tags') {
+      const isUuid = typeof value === 'string' && UUID_REGEX.test(value);
+      return exists(
+        this.db
+          .select({ id: tag.id })
+          .from(tag)
+          .innerJoin(tagList, eq(tag.tagListId, tagList.id))
+          .where(
+            and(
+              eq(tag.productId, products.id),
+              this.applyOperator(
+                isUuid ? tag.tagListId : tagList.value,
+                operatorCode,
+                value,
+              ),
+            ),
+          ),
+      );
+    }
+
+    // Handle vendor string filtering via brands table when value is not a UUID
+    if (
+      (normKey === 'vendor' || normKey === 'brand') &&
+      !UUID_REGEX.test(String(value))
+    ) {
+      return exists(
+        this.db
+          .select({ id: brands.id })
+          .from(brands)
+          .where(
+            and(
+              eq(brands.id, products.brandId),
+              this.applyOperator(brands.name, operatorCode, value),
+            ),
+          ),
+      );
+    }
+
+    const column = this.getProductColumn(attributeName);
+    return this.applyOperator(column, operatorCode, value);
   }
 
   /**
@@ -682,50 +1302,27 @@ export class CollectionRepository {
   ): SQL {
     switch (targetType) {
       case CollectionTargetType.PRODUCT: {
-        const normKey = this.normalizeKey(attributeName);
-
-        // Handle category relationship via set_category
-        if (normKey === 'category') {
-          return exists(
-            this.db
-              .select({ id: setCategory.id })
-              .from(setCategory)
-              .where(
-                and(
-                  eq(setCategory.productId, products.id),
-                  this.applyOperator(
-                    setCategory.categoryId,
-                    operatorCode,
-                    value,
-                  ),
-                ),
-              ),
-          );
-        }
-
-        // Handle vendor string filtering via brands table when value is not a UUID
-        if (
-          (normKey === 'vendor' || normKey === 'brand') &&
-          !UUID_REGEX.test(String(value))
-        ) {
-          return exists(
-            this.db
-              .select({ id: brands.id })
-              .from(brands)
-              .where(
-                and(
-                  eq(brands.id, products.brandId),
-                  this.applyOperator(brands.name, operatorCode, value),
-                ),
-              ),
-          );
-        }
-
-        const column = this.getProductColumn(attributeName);
-        return this.applyOperator(column, operatorCode, value);
+        return this.compileProductCondition(attributeName, operatorCode, value);
       }
 
       case CollectionTargetType.VARIANT: {
+        const normKey = this.normalizeKey(attributeName);
+
+        if (PRODUCT_LEVEL_VARIANT_ATTRIBUTES.has(normKey)) {
+          const hasVariant = exists(
+            this.db
+              .select({ id: productVariants.id })
+              .from(productVariants)
+              .where(eq(productVariants.productId, products.id)),
+          );
+          const productCondition = this.compileProductCondition(
+            attributeName,
+            operatorCode,
+            value,
+          );
+          return and(hasVariant, productCondition)!;
+        }
+
         const variantColumn = this.getVariantColumn(attributeName);
         return exists(
           this.db
@@ -825,21 +1422,441 @@ export class CollectionRepository {
   }
 
   /**
+   * Attaches product images (prioritizing thumbnail) and variant selling prices
+   * to preview products using batch queries.
+   */
+  private async attachPreviewDetails(
+    matchedProducts: Product[],
+  ): Promise<PreviewProduct[]> {
+    if (matchedProducts.length === 0) {
+      return [];
+    }
+
+    const productIds = matchedProducts.map((item) => item.id);
+
+    const [allImages, allVariants] = await Promise.all([
+      this.db
+        .select()
+        .from(productImages)
+        .where(inArray(productImages.productId, productIds))
+        .orderBy(desc(productImages.isThumbnail), asc(productImages.position)),
+      this.db
+        .select({
+          id: productVariants.id,
+          productId: productVariants.productId,
+          sku: productVariants.sku,
+          regularPrice: price.regularPrice,
+          compareAtPrice: price.compareAtPrice,
+          image: productVariantImage.image,
+          altText: productVariantImage.altText,
+        })
+        .from(productVariants)
+        .leftJoin(price, eq(productVariants.priceId, price.id))
+        .leftJoin(
+          productVariantImage,
+          eq(productVariantImage.variantId, productVariants.id),
+        )
+        .where(inArray(productVariants.productId, productIds)),
+    ]);
+
+    const imagesByProductId = new Map<string, ProductImage[]>();
+    for (const img of allImages) {
+      const list = imagesByProductId.get(img.productId) ?? [];
+      list.push(img);
+      imagesByProductId.set(img.productId, list);
+    }
+
+    const variantsByProductId = new Map<string, PreviewVariantSummary[]>();
+    for (const row of allVariants) {
+      const list = variantsByProductId.get(row.productId) ?? [];
+      list.push({
+        id: row.id,
+        productId: row.productId,
+        sku: row.sku,
+        price: row.regularPrice ?? null,
+        compareAtPrice: row.compareAtPrice ?? null,
+        image: row.image ?? null,
+        altText: row.altText ?? null,
+      });
+      variantsByProductId.set(row.productId, list);
+    }
+
+    return matchedProducts.map((item) => {
+      const itemVariants = variantsByProductId.get(item.id) ?? [];
+      const itemImages = imagesByProductId.get(item.id) ?? [];
+      const firstSellingPrice =
+        itemVariants.find((variant) => variant.price !== null)?.price ?? null;
+
+      return {
+        ...item,
+        regularPrice: firstSellingPrice,
+        images: itemImages,
+        variants: itemVariants,
+      };
+    });
+  }
+
+  /**
+   * Compile a VARIANT condition directly against a `product_variants` query row
+   * (with `products` inner-joined and `price` left-joined).
+   * Product-level attributes (Status, Title, Tag, Type, Category) evaluate against
+   * the associated Product while returning matching Variants only.
+   */
+  compileVariantRowCondition(
+    attributeName: string,
+    operatorCode: string,
+    value: any,
+  ): SQL {
+    const normKey = this.normalizeKey(attributeName);
+
+    if (normKey === 'status') {
+      return this.applyOperator(products.status, operatorCode, value);
+    }
+
+    if (normKey === 'title') {
+      return this.applyOperator(products.title, operatorCode, value);
+    }
+
+    if (normKey === 'type' || normKey === 'producttype') {
+      return this.applyOperator(products.productType, operatorCode, value);
+    }
+
+    if (normKey === 'category') {
+      return exists(
+        this.db
+          .select({ id: setCategory.id })
+          .from(setCategory)
+          .where(
+            and(
+              eq(setCategory.productId, productVariants.productId),
+              this.applyOperator(setCategory.categoryId, operatorCode, value),
+            ),
+          ),
+      );
+    }
+
+    if (normKey === 'tag' || normKey === 'tags') {
+      const isUuid = typeof value === 'string' && UUID_REGEX.test(value);
+      return exists(
+        this.db
+          .select({ id: tag.id })
+          .from(tag)
+          .innerJoin(tagList, eq(tag.tagListId, tagList.id))
+          .where(
+            and(
+              eq(tag.productId, productVariants.productId),
+              this.applyOperator(
+                isUuid ? tag.tagListId : tagList.value,
+                operatorCode,
+                value,
+              ),
+            ),
+          ),
+      );
+    }
+
+    if (normKey === 'inventorystock') {
+      return exists(
+        this.db
+          .select({ id: inventory.id })
+          .from(inventory)
+          .where(
+            and(
+              eq(inventory.variantId, productVariants.id),
+              this.applyOperator(inventory.available, operatorCode, value),
+            ),
+          ),
+      );
+    }
+
+    if (normKey === 'varianttitle') {
+      const op = this.normalizeOperator(operatorCode);
+      if (
+        op === 'NOT_EQUALS' ||
+        op === 'DOES_NOT_CONTAIN' ||
+        op === 'IS_NOT_SET'
+      ) {
+        const positiveOp =
+          op === 'NOT_EQUALS'
+            ? 'EQUALS'
+            : op === 'DOES_NOT_CONTAIN'
+              ? 'CONTAINS'
+              : 'IS_SET';
+        const attrMatches = exists(
+          this.db
+            .select({ id: productVariantAttributeValues.id })
+            .from(productVariantAttributeValues)
+            .innerJoin(
+              variantAttributeValues,
+              eq(
+                productVariantAttributeValues.attributeValueId,
+                variantAttributeValues.id,
+              ),
+            )
+            .where(
+              and(
+                eq(
+                  productVariantAttributeValues.productVariantId,
+                  productVariants.id,
+                ),
+                this.applyOperator(
+                  variantAttributeValues.value,
+                  positiveOp,
+                  value,
+                ),
+              ),
+            ),
+        );
+        return and(
+          this.applyOperator(productVariants.sku, operatorCode, value),
+          not(attrMatches),
+        )!;
+      }
+
+      const attrMatches = exists(
+        this.db
+          .select({ id: productVariantAttributeValues.id })
+          .from(productVariantAttributeValues)
+          .innerJoin(
+            variantAttributeValues,
+            eq(
+              productVariantAttributeValues.attributeValueId,
+              variantAttributeValues.id,
+            ),
+          )
+          .where(
+            and(
+              eq(
+                productVariantAttributeValues.productVariantId,
+                productVariants.id,
+              ),
+              this.applyOperator(
+                variantAttributeValues.value,
+                operatorCode,
+                value,
+              ),
+            ),
+          ),
+      );
+      return or(
+        this.applyOperator(productVariants.sku, operatorCode, value),
+        attrMatches,
+      )!;
+    }
+
+    const variantColumn = this.getVariantColumn(attributeName);
+    return this.applyOperator(variantColumn, operatorCode, value);
+  }
+
+  /**
+   * Batch-enriches variant rows with derived display titles (from variant
+   * attribute values, falling back to SKU then product title) and images
+   * (preferring variant image, falling back to product thumbnail / first image).
+   */
+  private async enrichVariantRows(
+    client: DrizzleDB,
+    rows: Array<{
+      variantId: string;
+      productId: string;
+      productTitle: string;
+      productStatus: string;
+      sku: string | null;
+      regularPrice: string | null;
+      compareAtPrice: string | null;
+      image: string | null;
+      altText: string | null;
+    }>,
+  ): Promise<PreviewVariantItem[]> {
+    if (rows.length === 0) return [];
+
+    const variantIds = [...new Set(rows.map((row) => row.variantId))];
+    const productIds = [...new Set(rows.map((row) => row.productId))];
+
+    const [attrRows, productImageRows] = await Promise.all([
+      client
+        .select({
+          variantId: productVariantAttributeValues.productVariantId,
+          attributeName: variantAttributes.name,
+          value: variantAttributeValues.value,
+        })
+        .from(productVariantAttributeValues)
+        .innerJoin(
+          variantAttributeValues,
+          eq(
+            productVariantAttributeValues.attributeValueId,
+            variantAttributeValues.id,
+          ),
+        )
+        .innerJoin(
+          variantAttributes,
+          eq(variantAttributeValues.attributeId, variantAttributes.id),
+        )
+        .where(
+          inArray(productVariantAttributeValues.productVariantId, variantIds),
+        )
+        .orderBy(asc(variantAttributes.name), asc(variantAttributeValues.value)),
+      client
+        .select()
+        .from(productImages)
+        .where(inArray(productImages.productId, productIds))
+        .orderBy(desc(productImages.isThumbnail), asc(productImages.position)),
+    ]);
+
+    const attrValuesByVariantId = new Map<string, string[]>();
+    for (const row of attrRows) {
+      const list = attrValuesByVariantId.get(row.variantId) ?? [];
+      if (row.value && row.value.trim()) {
+        list.push(row.value.trim());
+      }
+      attrValuesByVariantId.set(row.variantId, list);
+    }
+
+    const imagesByProductId = new Map<string, ProductImage[]>();
+    for (const img of productImageRows) {
+      const list = imagesByProductId.get(img.productId) ?? [];
+      list.push(img);
+      imagesByProductId.set(img.productId, list);
+    }
+
+    return rows.map((row) => {
+      const attrValues = attrValuesByVariantId.get(row.variantId) ?? [];
+      const title =
+        attrValues.length > 0
+          ? attrValues.join(' / ')
+          : row.sku?.trim() || row.productTitle;
+      const productImgs = imagesByProductId.get(row.productId) ?? [];
+      const fallbackImage = productImgs[0]?.url ?? null;
+      const resolvedImage = row.image ?? fallbackImage;
+      const resolvedAlt =
+        row.altText ?? productImgs[0]?.altText ?? `${row.productTitle} - ${title}`;
+
+      const itemImages: ProductImage[] = resolvedImage
+        ? [
+            {
+              id: row.variantId,
+              productId: row.productId,
+              url: resolvedImage,
+              altText: resolvedAlt,
+              isThumbnail: true,
+              position: 0,
+              createdAt: productImgs[0]?.createdAt ?? new Date(0),
+            } as ProductImage,
+          ]
+        : [];
+
+      const sellingPrice = row.regularPrice ?? null;
+
+      return {
+        itemType: 'VARIANT',
+        id: row.variantId,
+        variantId: row.variantId,
+        productId: row.productId,
+        title,
+        productTitle: row.productTitle,
+        sku: row.sku,
+        status: row.productStatus,
+        regularPrice: sellingPrice,
+        price: sellingPrice,
+        compareAtPrice: row.compareAtPrice ?? null,
+        image: resolvedImage,
+        altText: resolvedAlt,
+        images: itemImages,
+        variants: [
+          {
+            id: row.variantId,
+            productId: row.productId,
+            sku: row.sku,
+            price: sellingPrice,
+            compareAtPrice: row.compareAtPrice ?? null,
+            image: resolvedImage,
+            altText: resolvedAlt,
+          },
+        ],
+      };
+    });
+  }
+
+  /**
+   * Executes the preview query for variants matching variantIncludeClauses
+   * (excluding any whose parent product matches excludeClauses), deduplicated by variant ID.
+   */
+  async findPreviewVariants(
+    variantIncludeClauses: SQL[],
+    excludeClauses: SQL[] = [],
+    limit = 50,
+  ): Promise<PreviewVariantItem[]> {
+    if (variantIncludeClauses.length === 0) {
+      return [];
+    }
+
+    const filters: SQL[] = [or(...variantIncludeClauses)!];
+    if (excludeClauses.length > 0) {
+      filters.push(not(or(...excludeClauses)!));
+    }
+
+    const rawRows = await this.db
+      .select({
+        variantId: productVariants.id,
+        productId: productVariants.productId,
+        productTitle: products.title,
+        productStatus: products.status,
+        sku: productVariants.sku,
+        regularPrice: price.regularPrice,
+        compareAtPrice: price.compareAtPrice,
+        image: productVariantImage.image,
+        altText: productVariantImage.altText,
+      })
+      .from(productVariants)
+      .innerJoin(products, eq(productVariants.productId, products.id))
+      .leftJoin(price, eq(productVariants.priceId, price.id))
+      .leftJoin(
+        productVariantImage,
+        eq(productVariantImage.variantId, productVariants.id),
+      )
+      .where(and(...filters))
+      .orderBy(desc(products.createdAt), asc(productVariants.id))
+      .limit(limit);
+
+    const uniqueRows: typeof rawRows = [];
+    const seenVariantIds = new Set<string>();
+    for (const row of rawRows) {
+      if (seenVariantIds.has(row.variantId)) continue;
+      seenVariantIds.add(row.variantId);
+      uniqueRows.push(row);
+    }
+
+    return this.enrichVariantRows(this.db, uniqueRows);
+  }
+
+  /**
    * Combines building conditions and executing the preview query.
+   * When variantIncludeClauses are provided, returns matching Variant items
+   * without adding their parent Products as product-level items.
    */
   async executePreview(
     includeClauses: SQL[],
     excludeClauses: SQL[],
     limit = 50,
-  ): Promise<Product[]> {
-    const whereClause = this.buildPreviewConditions(
-      includeClauses,
-      excludeClauses,
-    );
-    if (!whereClause) {
-      return [];
-    }
-    return this.findPreviewProducts(whereClause, limit);
+    variantIncludeClauses: SQL[] = [],
+  ): Promise<PreviewItem[]> {
+    const [matchedProducts, matchedVariants] = await Promise.all([
+      (async (): Promise<PreviewProduct[]> => {
+        if (includeClauses.length === 0) return [];
+        const whereClause = this.buildPreviewConditions(
+          includeClauses,
+          excludeClauses,
+        );
+        if (!whereClause) return [];
+        const productsList = await this.findPreviewProducts(whereClause, limit);
+        const detailed = await this.attachPreviewDetails(productsList);
+        return detailed.map((item) => ({ ...item, itemType: 'PRODUCT' as const }));
+      })(),
+      variantIncludeClauses.length > 0
+        ? this.findPreviewVariants(variantIncludeClauses, excludeClauses, limit)
+        : Promise.resolve([]),
+    ]);
+
+    return [...matchedProducts, ...matchedVariants];
   }
 
   /**
@@ -879,11 +1896,21 @@ export class CollectionRepository {
       case 'LIKE':
       case 'ILIKE':
         return 'CONTAINS';
+      case 'DOESN\'T CONTAIN':
+      case 'DOES NOT CONTAIN':
+      case 'DOES_NOT_CONTAIN':
+        return 'DOES_NOT_CONTAIN';
       case 'STARTS_WITH':
       case 'BEGINS_WITH':
         return 'STARTS_WITH';
       case 'ENDS_WITH':
         return 'ENDS_WITH';
+      case 'IS SET':
+      case 'IS_SET':
+        return 'IS_SET';
+      case 'IS NOT SET':
+      case 'IS_NOT_SET':
+        return 'IS_NOT_SET';
       case 'IN':
         return 'IN';
       default:

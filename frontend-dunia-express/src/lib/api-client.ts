@@ -2,27 +2,40 @@ export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
 ).replace(/\/+$/, "");
 
-const TOKEN_STORAGE_KEYS = ["access_token", "accessToken"] as const;
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const AUTH_NO_REFRESH_PATHS = new Set([
+  "/api/auth/login",
+  "/api/auth/register",
+  "/api/auth/refresh",
+  "/api/auth/logout",
+]);
 
-export function getAccessToken(): string | null {
-  if (typeof window === "undefined") return null;
-  for (const key of TOKEN_STORAGE_KEYS) {
-    const val = window.localStorage.getItem(key);
-    if (val && val.trim()) return val.trim();
-  }
-  return null;
+let inMemoryCsrfToken: string | null = null;
+let refreshPromise: Promise<boolean> | null = null;
+
+function readCsrfCookie(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie
+    .split("; ")
+    .find((entry) => entry.startsWith("csrfToken="));
+  if (!match) return null;
+  const value = decodeURIComponent(match.slice("csrfToken=".length));
+  return value.trim() || null;
 }
 
-export function setAccessToken(token: string): void {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem("access_token", token);
+function getCsrfToken(): string | null {
+  return readCsrfCookie() ?? inMemoryCsrfToken;
 }
 
-export function clearAccessToken(): void {
-  if (typeof window === "undefined") return;
-  for (const key of TOKEN_STORAGE_KEYS) {
-    window.localStorage.removeItem(key);
+function captureCsrfHeader(response: Response): void {
+  const token = response.headers.get("x-csrf-token");
+  if (token && token.trim()) {
+    inMemoryCsrfToken = token.trim();
   }
+}
+
+export function clearClientCsrfToken(): void {
+  inMemoryCsrfToken = null;
 }
 
 export function resolveMediaUrl(url: string | null | undefined): string {
@@ -82,41 +95,59 @@ function extractErrorMessage(
   return `Request failed with status ${fallbackStatus}`;
 }
 
-async function tryRefreshAccessToken(): Promise<string | null> {
+async function performRefreshRequest(): Promise<boolean> {
   try {
+    const headers = new Headers();
+    const csrfToken = getCsrfToken();
+    if (csrfToken) {
+      headers.set("X-CSRF-Token", csrfToken);
+    }
+
     const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
       method: "POST",
+      headers,
       credentials: "include",
     });
-    if (!res.ok) return null;
-    const json = (await res.json()) as StandardApiResponse<{
-      access_token?: string;
-    }> & { access_token?: string };
-    const newToken = json?.data?.access_token ?? json?.access_token;
-    if (newToken) {
-      setAccessToken(newToken);
-      return newToken;
-    }
-    return null;
+    captureCsrfHeader(res);
+    return res.ok;
   } catch {
-    return null;
+    return false;
   }
+}
+
+async function tryRefreshAccessToken(): Promise<boolean> {
+  if (!refreshPromise) {
+    refreshPromise = performRefreshRequest().finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   skipAuth?: boolean;
+  preserveEnvelope?: boolean;
 }
 
 export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {}
 ): Promise<T> {
-  const { body, headers: customHeaders, skipAuth = false, ...rest } = options;
-  const url = `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+  const {
+    body,
+    headers: customHeaders,
+    skipAuth = false,
+    preserveEnvelope = false,
+    ...rest
+  } = options;
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const pathWithoutQuery = normalizedPath.split("?")[0];
+  const url = `${API_BASE_URL}${normalizedPath}`;
 
-  const execute = async (overrideToken?: string | null): Promise<Response> => {
+  const execute = async (): Promise<Response> => {
     const headers = new Headers(customHeaders);
+    const method = (rest.method || "GET").toUpperCase();
     const isFormData =
       typeof FormData !== "undefined" && body instanceof FormData;
 
@@ -124,15 +155,15 @@ export async function apiRequest<T>(
       headers.set("Content-Type", "application/json");
     }
 
-    if (!skipAuth) {
-      const token = overrideToken ?? getAccessToken();
-      if (token && !headers.has("Authorization")) {
-        headers.set("Authorization", `Bearer ${token}`);
+    if (MUTATING_METHODS.has(method) && !headers.has("X-CSRF-Token")) {
+      const csrfToken = getCsrfToken();
+      if (csrfToken) {
+        headers.set("X-CSRF-Token", csrfToken);
       }
     }
 
     try {
-      return await fetch(url, {
+      const res = await fetch(url, {
         ...rest,
         headers,
         credentials: "include",
@@ -143,6 +174,8 @@ export async function apiRequest<T>(
               ? (body as FormData)
               : JSON.stringify(body),
       });
+      captureCsrfHeader(res);
+      return res;
     } catch {
       throw new ApiError(
         "Unable to reach the server. Please check your connection and make sure the backend API is running.",
@@ -153,10 +186,25 @@ export async function apiRequest<T>(
 
   let response = await execute();
 
-  if (response.status === 401 && !skipAuth) {
+  const shouldAttemptRefresh =
+    response.status === 401 &&
+    !skipAuth &&
+    !AUTH_NO_REFRESH_PATHS.has(pathWithoutQuery);
+
+  if (shouldAttemptRefresh) {
     const refreshed = await tryRefreshAccessToken();
     if (refreshed) {
-      response = await execute(refreshed);
+      response = await execute();
+    } else {
+      clearClientCsrfToken();
+      if (
+        typeof window !== "undefined" &&
+        window.location.pathname.startsWith("/admin") &&
+        window.location.pathname !== "/login"
+      ) {
+        const currentPath = `${window.location.pathname}${window.location.search}`;
+        window.location.replace(`/login?next=${encodeURIComponent(currentPath)}`);
+      }
     }
   }
 
@@ -178,10 +226,9 @@ export async function apiRequest<T>(
     );
   }
 
-  if (parsed && typeof parsed === "object" && "data" in parsed) {
+  if (!preserveEnvelope && parsed && typeof parsed === "object" && "data" in parsed) {
     return parsed.data as T;
   }
 
   return parsed as T;
 }
-

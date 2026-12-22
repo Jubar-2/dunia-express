@@ -10,8 +10,8 @@ import {
 import { StatusBadge } from "@/components/common/status-badge";
 
 export interface ProductStatusCardProps {
-  status: "active" | "draft";
-  onStatusChange: (status: "active" | "draft") => void;
+  status: "active" | "draft" | "archived";
+  onStatusChange: (status: "active" | "draft" | "archived") => void;
 }
 
 export function ProductStatusCard({
@@ -21,7 +21,7 @@ export function ProductStatusCard({
   return (
     <AdminCard title="Status">
       <FormField>
-        <Select value={status} onValueChange={(val) => onStatusChange(val as "active" | "draft")}>
+        <Select value={status} onValueChange={(val) => onStatusChange(val as "active" | "draft" | "archived")}>
           <SelectTrigger className="border-neutral-300">
             <div className="flex items-center gap-2">
               <StatusBadge variant={status} size="sm" />
@@ -30,6 +30,7 @@ export function ProductStatusCard({
           <SelectContent>
             <SelectItem value="active">Active</SelectItem>
             <SelectItem value="draft">Draft</SelectItem>
+            <SelectItem value="archived">Archived</SelectItem>
           </SelectContent>
         </Select>
       </FormField>

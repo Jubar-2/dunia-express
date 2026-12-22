@@ -1,27 +1,27 @@
-export type CategoryStatus = "active" | "archived";
-
 export interface Category {
   id: string;
-  name: string;
-  slug: string;
-  description?: string;
-  parentId?: string | null;
-  parentName?: string | null;
+  title: string;
+  label: string;
+  color: string | null;
+  image: string | null;
+  parentId: string | null;
+  parentLabel?: string | null;
+  layer: number;
+  metaTitle?: string | null;
+  metaDescription?: string | null;
+  metaKeywords?: string | null;
   productsCount: number;
-  status: CategoryStatus;
-  position: number;
-  swatch?: string;
-  updatedAt?: string;
+  childrenCount: number;
 }
 
 export interface CategoryFormData {
-  name: string;
-  slug: string;
-  description: string;
+  title: string;
+  color: string;
+  image: string;
   parentId: string;
-  status: CategoryStatus;
-  position: number;
-  swatch: string;
+  metaTitle: string;
+  metaDescription: string;
+  metaKeywords: string;
 }
 
 export interface CategoryTableRowProps {
@@ -31,7 +31,7 @@ export interface CategoryTableRowProps {
   onToggle: (index: number) => void;
   showColumn?: (key: string) => boolean;
   onEdit: (category: Category) => void;
-  onDelete: (categoryId: string) => void;
+  onDelete: (category: Category) => void;
 }
 
 export interface CategoryTableProps {
@@ -43,5 +43,5 @@ export interface CategoryTableProps {
   onToggleOne: (index: number) => void;
   showColumn?: (key: string) => boolean;
   onEdit: (category: Category) => void;
-  onDelete: (categoryId: string) => void;
+  onDelete: (category: Category) => void;
 }

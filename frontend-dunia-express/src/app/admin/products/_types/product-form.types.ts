@@ -6,11 +6,25 @@ export interface ProductVariantOption {
 }
 
 export interface ProductVariantInput {
+  id?: string;
   sku: string;
   price: string;
   compareAtPrice?: string;
   quantity: string;
   label?: string;
+  buyAmount?: string;
+  taxAmount?: string;
+  image?: string | null;
+  locationId?: string;
+  onHand?: string;
+  optionValues?: Array<{ name: string; value: string }>;
+  unitPrice?: {
+    totalAmount: string;
+    baseMeasureAmount: string;
+    unit: string;
+    subUnit: string;
+  } | null;
+  imageFile?: File;
 }
 
 export const PRODUCT_WEIGHT_UNITS = [
@@ -45,7 +59,7 @@ export interface ProductFormValues {
   packageType: string;
   countryOfOrigin: string;
   hsCode: string;
-  status: "active" | "draft";
+  status: "active" | "draft" | "archived";
   salesChannels: string[];
   productType: string;
   vendor: string;
@@ -55,6 +69,9 @@ export interface ProductFormValues {
   seoTitle?: string;
   seoDescription?: string;
   seoHandle?: string;
+  ogTitle?: string;
+  ogDescription?: string;
+  ogImage?: string;
   variants?: ProductVariantInput[];
 }
 
@@ -93,5 +110,8 @@ export const INITIAL_PRODUCT_FORM_VALUES: ProductFormValues = {
   seoTitle: "",
   seoDescription: "",
   seoHandle: "",
+  ogTitle: "",
+  ogDescription: "",
+  ogImage: "",
   variants: [],
 };

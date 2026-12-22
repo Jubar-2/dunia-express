@@ -40,7 +40,7 @@ export class CreateProductImageDto {
   })
   @IsOptional()
   @IsBoolean()
-  isThumbnail?: boolean = false;
+  isThumbnail?: boolean;
 
   @ApiPropertyOptional({
     example: 0,
@@ -52,7 +52,7 @@ export class CreateProductImageDto {
   @Type(() => Number)
   @IsInt()
   @Min(0)
-  position?: number = 0;
+  position?: number;
 
   @ApiPropertyOptional({
     example: 'd9b2d63d-a233-40e8-b80c-0d32bb398322',

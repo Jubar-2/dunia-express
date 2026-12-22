@@ -29,7 +29,7 @@ export const PRODUCT_TYPE_VALUES = ['DIGITAL', 'PHYSICAL'] as const;
 export type ProductTypeValue = (typeof PRODUCT_TYPE_VALUES)[number];
 
 export class CreateProductDto {
-  @ApiProperty({
+  @ApiPropertyOptional({
     example: 'Nike Air Max 90',
     description: 'Product display title',
     minLength: 2,
@@ -66,10 +66,22 @@ export class CreateProductDto {
     description: 'Standard product regular price',
     minimum: 0.01,
   })
+  @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
-  regularPrice: number;
+  price?: number;
+
+  /** @deprecated Use price; retained for older create clients. */
+  @ApiPropertyOptional({ example: 129.99, deprecated: true })
+  @Transform(({ value }) => {
+    if (value === '' || value === null || value === undefined) return undefined;
+    return Number(value);
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  regularPrice?: number;
 
   @ApiPropertyOptional({
     example: 99.99,
@@ -83,7 +95,26 @@ export class CreateProductDto {
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
+  compareAtPrice?: number;
+
+  /** @deprecated Use compareAtPrice; retained for older create clients. */
+  @ApiPropertyOptional({ example: 99.99, deprecated: true })
+  @Transform(({ value }) => {
+    if (value === '' || value === null || value === undefined) return undefined;
+    return Number(value);
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
   offerPrice?: number;
+
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() || null : value,
+  )
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  sku?: string | null;
 
   @ApiPropertyOptional({
     enum: PRODUCT_STATUS_VALUES,
@@ -132,7 +163,10 @@ export class CreateProductDto {
   })
   @IsOptional()
   @IsArray()
-  @IsUUID('4', { each: true, message: 'Each collectionId must be a valid UUID' })
+  @IsUUID('4', {
+    each: true,
+    message: 'Each collectionId must be a valid UUID',
+  })
   collectionIds?: string[];
 
   @ApiPropertyOptional({

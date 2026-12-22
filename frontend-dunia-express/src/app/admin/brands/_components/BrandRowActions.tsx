@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { MoreHorizontal, Pencil, Eye, ExternalLink, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { MoreHorizontal, Pencil, Eye, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -14,28 +15,18 @@ import type { Brand } from "../_types/brand.types";
 export interface BrandRowActionsProps {
   brand: Brand;
   onEdit: (brand: Brand) => void;
-  onDelete: (brandId: string) => void;
-  onViewProducts?: (brand: Brand) => void;
+  onDelete: (brand: Brand) => void;
 }
 
 export function BrandRowActions({
   brand,
   onEdit,
   onDelete,
-  onViewProducts,
 }: BrandRowActionsProps) {
-  const handleViewProducts = () => {
-    if (onViewProducts) {
-      onViewProducts(brand);
-    } else {
-      alert(`Viewing all ${brand.productsCount} products associated with ${brand.name}`);
-    }
-  };
-
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="flex h-7 w-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 transition-colors focus:outline-none"
+        className="flex h-7 w-7 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
         title="More actions"
       >
         <MoreHorizontal className="h-4 w-4" />
@@ -43,35 +34,27 @@ export function BrandRowActions({
       <DropdownMenuContent align="end" className="w-44 text-[12px]">
         <DropdownMenuItem
           onClick={() => onEdit(brand)}
-          className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] cursor-pointer"
+          className="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-[12px]"
         >
           <Pencil className="h-3.5 w-3.5 text-neutral-500" />
-          <span>Edit</span>
+          <span>Edit brand</span>
         </DropdownMenuItem>
 
-        <DropdownMenuItem
-          onClick={handleViewProducts}
-          className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] cursor-pointer"
-        >
-          <Eye className="h-3.5 w-3.5 text-neutral-500" />
-          <span>View products ({brand.productsCount})</span>
-        </DropdownMenuItem>
-
-        {brand.website && (
-          <DropdownMenuItem
-            onClick={() => window.open(brand.website, "_blank", "noopener,noreferrer")}
-            className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] cursor-pointer"
+        <DropdownMenuItem className="p-0">
+          <Link
+            href="/admin/products"
+            className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-[12px]"
           >
-            <ExternalLink className="h-3.5 w-3.5 text-neutral-500" />
-            <span>Visit website</span>
-          </DropdownMenuItem>
-        )}
+            <Eye className="h-3.5 w-3.5 text-neutral-500" />
+            <span>View products ({brand.productsCount})</span>
+          </Link>
+        </DropdownMenuItem>
 
         <DropdownMenuSeparator className="my-1" />
 
         <DropdownMenuItem
-          onClick={() => onDelete(brand.id)}
-          className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] text-rose-600 focus:text-rose-600 cursor-pointer"
+          onClick={() => onDelete(brand)}
+          className="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-[12px] text-rose-600 focus:text-rose-600"
         >
           <Trash2 className="h-3.5 w-3.5 text-rose-600" />
           <span>Delete brand</span>

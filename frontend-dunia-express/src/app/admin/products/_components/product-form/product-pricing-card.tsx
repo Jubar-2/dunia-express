@@ -26,6 +26,7 @@ export interface ProductPricingCardProps {
   unitPriceUnit: string;
   chargeTax: boolean;
   priceError?: string;
+  costPerItemError?: string;
   compareAtPriceError?: string;
   unitPriceTotalAmountError?: string;
   unitPriceBaseMeasureAmountError?: string;
@@ -51,6 +52,7 @@ export function ProductPricingCard({
   unitPriceUnit,
   chargeTax,
   priceError,
+  costPerItemError,
   compareAtPriceError,
   unitPriceTotalAmountError,
   unitPriceBaseMeasureAmountError,
@@ -244,7 +246,7 @@ export function ProductPricingCard({
       </div>
 
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-neutral-100">
-        <FormField label="Cost per item" helpText="Customers won't see this">
+        <FormField label="Cost per item" helpText="Customers won't see this" error={costPerItemError}>
           <div className="relative">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-medium">
               ৳

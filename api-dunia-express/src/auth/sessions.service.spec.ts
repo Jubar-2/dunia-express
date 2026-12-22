@@ -178,4 +178,32 @@ describe('SessionsService', () => {
       ).rejects.toThrow('Token reuse detected');
     });
   });
+
+  describe('revokeVerifiedSession', () => {
+    it('should verify token hash and revoke active session', async () => {
+      const rawToken = 'valid-refresh-token';
+      mockSessionsRepo.findById.mockResolvedValue({
+        id: 'sess-1',
+        tokenHash: service.hashToken(rawToken),
+        revokedAt: null,
+      });
+      mockSessionsRepo.revokeSession.mockResolvedValue(true);
+
+      const revoked = await service.revokeVerifiedSession('sess-1', rawToken);
+      expect(revoked).toBe(true);
+      expect(mockSessionsRepo.revokeSession).toHaveBeenCalledWith('sess-1');
+    });
+
+    it('should reject when token hash does not match stored session hash', async () => {
+      mockSessionsRepo.findById.mockResolvedValue({
+        id: 'sess-1',
+        tokenHash: service.hashToken('other-token'),
+        revokedAt: null,
+      });
+
+      await expect(
+        service.revokeVerifiedSession('sess-1', 'wrong-token'),
+      ).rejects.toThrow('Invalid refresh token credential');
+    });
+  });
 });

@@ -64,6 +64,7 @@ describe('AuthService', () => {
     validateSession: vi.fn(),
     rotateSession: vi.fn(),
     revokeSession: vi.fn().mockResolvedValue(true),
+    revokeVerifiedSession: vi.fn().mockResolvedValue(true),
     revokeAllUserSessions: vi.fn().mockResolvedValue(2),
     revokeTokenFamily: vi.fn().mockResolvedValue(3),
   };
@@ -162,7 +163,14 @@ describe('AuthService', () => {
         expect.any(String),
         expect.any(Date),
         { ipAddress: '1.2.3.4' },
+        expect.any(String),
       );
+      const signedRefreshCall = mockJwtService.signAsync.mock.calls.find(
+        (call) => call[0]?.token_type === 'refresh',
+      );
+      const createdSessionIdArg =
+        mockSessionsService.createSession.mock.calls[0][5];
+      expect(signedRefreshCall?.[0].sessionId).toBe(createdSessionIdArg);
       expect(result.access_token).toBe('signed.access.token');
       expect(result.refresh_token).toBe('signed.refresh.token');
       expect(result.user.email).toBe('alice@example.com');
@@ -230,6 +238,8 @@ describe('AuthService', () => {
 
       expect(mockJwtService.verifyAsync).toHaveBeenCalledWith(rawRefreshToken, {
         secret: 'test_refresh_secret_min_32_chars_456',
+        issuer: 'test-secret',
+        audience: 'test-secret',
       });
       expect(mockSessionsService.validateSession).toHaveBeenCalledWith(
         'sess-1',
@@ -242,6 +252,7 @@ describe('AuthService', () => {
         'fam-1',
         expect.any(Date),
         undefined,
+        expect.any(String),
       );
       expect(result.access_token).toBe('signed.access.token');
       expect(result.refresh_token).toBe('signed.refresh.token');
@@ -279,17 +290,47 @@ describe('AuthService', () => {
   });
 
   describe('logout & logoutAll', () => {
-    it('should decode refresh token and revoke specific session', async () => {
-      mockJwtService.decode.mockReturnValue({
+    it('should verify refresh token and revoke verified session', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue({
         sub: 'u-1',
         sessionId: 'sess-1',
+        familyId: 'fam-1',
+        token_type: 'refresh',
       });
 
       await service.logout('some.token');
 
-      expect(mockSessionsService.revokeSession).toHaveBeenCalledWith('sess-1');
+      expect(mockJwtService.verifyAsync).toHaveBeenCalledWith('some.token', {
+        secret: 'test_refresh_secret_min_32_chars_456',
+        issuer: 'test-secret',
+        audience: 'test-secret',
+      });
+      expect(mockSessionsService.revokeVerifiedSession).toHaveBeenCalledWith(
+        'sess-1',
+        'some.token',
+      );
       expect(mockAuditService.log).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'LOGOUT', resourceId: 'sess-1' }),
+      );
+    });
+
+    it('should reject logout when refresh token cookie is missing', async () => {
+      await expect(service.logout(undefined)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('should fail logout if session revocation fails', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue({
+        sub: 'u-1',
+        sessionId: 'sess-1',
+        familyId: 'fam-1',
+        token_type: 'refresh',
+      });
+      mockSessionsService.revokeVerifiedSession.mockResolvedValue(false);
+
+      await expect(service.logout('some.token')).rejects.toThrow(
+        'Failed to revoke session',
       );
     });
 

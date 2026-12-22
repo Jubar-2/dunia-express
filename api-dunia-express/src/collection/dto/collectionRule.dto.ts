@@ -60,14 +60,15 @@ export class CreateCollectionRuleDto {
   @Min(0)
   priority?: number;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     type: () => [ConditionDto],
-    description: 'List of conditions that must be evaluated for this rule',
+    description: 'Conditions evaluated by this rule',
   })
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => ConditionDto)
-  conditions: ConditionDto[];
+  conditions?: ConditionDto[];
 }
 
 export class PreviewCollectionRuleDto {
@@ -108,12 +109,13 @@ export class PreviewCollectionRuleDto {
   @Min(0)
   priority: number;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     type: () => [ConditionDto],
-    description: 'List of conditions that must be evaluated for this rule',
+    description: 'Conditions evaluated by this rule',
   })
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => ConditionDto)
-  conditions: ConditionDto[];
+  conditions?: ConditionDto[];
 }

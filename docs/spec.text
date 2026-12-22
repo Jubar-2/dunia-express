@@ -1,0 +1,51 @@
+(1) [Category, status, tag, type ] {
+    is
+    is not
+}
+    
+(2) [title, variant title]{
+    is
+    is not
+    starts with
+    ends with
+    contains
+    doesn't contain
+}
+
+(3) [comparer price]{
+    is
+    is not
+    is greater than
+    is less than
+    is set
+    is not set
+}
+
+(4) inventory stock {
+    is
+    is greater than
+    is less than
+}
+
+(5) price {
+    is
+    is not
+    is greater than
+    is less than
+}
+
+[comparer price, price] {
+    input type 
+}
+
+
+[title, variant title]{
+ input type 
+}
+
+[Category, status, tag, type ] {
+    Category, tag top 10 data
+    status, type etc data
+}
+
+

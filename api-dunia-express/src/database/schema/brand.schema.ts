@@ -1,6 +1,6 @@
 import {
-  boolean,
   index,
+  pgEnum,
   pgTable,
   text,
   timestamp,
@@ -10,15 +10,21 @@ import {
 import { relations } from 'drizzle-orm';
 import { products } from './products.schema.js';
 
+export const brandStatusEnum = pgEnum('brand_status', ['active', 'inactive']);
+export const brandFeaturedEnum = pgEnum('brand_featured', [
+  'featured',
+  'standard',
+]);
+
 export const brands = pgTable(
   'brands',
   {
     id: uuid('id').defaultRandom().primaryKey(),
     name: varchar('name', { length: 255 }).notNull().unique(),
-    slug: varchar('slug', { length: 255 }).notNull().unique(),
-    image: text('image'),
-    description: text('description'),
-    isActive: boolean('is_active').default(true).notNull(),
+    logo: text('logo'),
+    siteUrl: text('site_url'),
+    status: brandStatusEnum('status').default('active').notNull(),
+    featured: brandFeaturedEnum('featured').default('standard').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -29,8 +35,8 @@ export const brands = pgTable(
   },
   (t) => [
     index('brands_name_idx').on(t.name),
-    index('brands_slug_idx').on(t.slug),
-    index('brands_is_active_idx').on(t.isActive),
+    index('brands_status_idx').on(t.status),
+    index('brands_featured_idx').on(t.featured),
   ],
 );
 
@@ -40,3 +46,5 @@ export const brandsRelations = relations(brands, ({ many }) => ({
 
 export type Brand = typeof brands.$inferSelect;
 export type NewBrand = typeof brands.$inferInsert;
+export type BrandStatus = (typeof brandStatusEnum.enumValues)[number];
+export type BrandFeatured = (typeof brandFeaturedEnum.enumValues)[number];

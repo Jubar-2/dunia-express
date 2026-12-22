@@ -55,5 +55,16 @@ pids
 *.seed
 *.pid.lock
 
+# image uploads
+/uploads
+
+# migrate files
+/drizzle
+/drizzle/*
+/drizzle-archive/
+!/drizzle/20261212222000_add_product_cost_amount/
+!/drizzle/20261216190000_add_collection_rule_product_ids/
+!/drizzle/20261216213000_conditions_attributes_operator/
+
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json

@@ -1,4 +1,5 @@
 import * as React from "react";
+import Link from "next/link";
 import { Checkbox } from "@/components/ui/checkbox";
 import { StatusBadge } from "@/components/common/status-badge";
 import { cn } from "@/lib/utils";
@@ -29,9 +30,9 @@ export function CollectionTableRow({
                 collection.swatch
               )}
             />
-            <span className="font-medium text-[12px] text-neutral-900 underline-offset-2 hover:underline cursor-pointer">
+            <Link href={`/admin/collections/${collection.id}/edit`} className="font-medium text-[12px] text-neutral-900 underline-offset-2 hover:underline">
               {collection.title}
-            </span>
+            </Link>
           </div>
         </td>
       )}

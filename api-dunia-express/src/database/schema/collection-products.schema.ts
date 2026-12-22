@@ -2,6 +2,7 @@ import { index, pgTable, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 import { collections } from './collections.schema.js';
 import { products } from './products.schema.js';
+import { collectionProductSources } from './collection-product-sources.schema.js';
 
 export const collectionProducts = pgTable(
   'collection_products',
@@ -29,7 +30,7 @@ export const collectionProducts = pgTable(
 
 export const collectionProductsRelations = relations(
   collectionProducts,
-  ({ one }) => ({
+  ({ one, many }) => ({
     collection: one(collections, {
       fields: [collectionProducts.collectionId],
       references: [collections.id],
@@ -38,6 +39,7 @@ export const collectionProductsRelations = relations(
       fields: [collectionProducts.productId],
       references: [products.id],
     }),
+    sources: many(collectionProductSources),
   }),
 );
 

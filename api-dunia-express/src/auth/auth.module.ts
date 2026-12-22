@@ -5,6 +5,7 @@ import { PassportModule } from '@nestjs/passport';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { AuditModule } from '../audit/audit.module.js';
 import { AccessTokenGuard } from '../common/guards/access-token.guard.js';
+import { CsrfGuard } from '../common/guards/csrf.guard.js';
 import { PasswordService } from '../common/security/password/password.service.js';
 import { UsersRepository } from '../users/users.repository.js';
 import { AuthController } from './auth.controller.js';
@@ -32,6 +33,10 @@ import { RefreshTokenStrategy } from './strategies/refresh-token.strategy/refres
     {
       provide: APP_GUARD,
       useClass: AccessTokenGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: CsrfGuard,
     },
     {
       provide: APP_GUARD,

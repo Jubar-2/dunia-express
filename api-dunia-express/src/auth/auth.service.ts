@@ -1,6 +1,7 @@
 import {
   ConflictException,
   Injectable,
+  InternalServerErrorException,
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -18,6 +19,10 @@ import { UsersRepository } from '../users/users.repository.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { SessionsService } from './sessions.service.js';
+import {
+  DEFAULT_REFRESH_EXPIRES_MS,
+  parseDurationMs,
+} from './auth-cookie.util.js';
 import type { JwtRefreshPayload } from './strategies/refresh-token.strategy/refresh-token.strategy.js';
 
 export interface ClientMetadata {
@@ -67,11 +72,17 @@ export class AuthService {
   }
 
   /**
-   * Helper to compute future expiration date from refresh token lifetime (default 7 days).
+   * Helper to compute future expiration date from configured refresh token lifetime.
    */
   private calculateRefreshExpiry(): Date {
-    const defaultDays = 7;
-    return new Date(Date.now() + defaultDays * 24 * 60 * 60 * 1000);
+    const refreshExpiresIn = this.configService.get<string>(
+      'JWT_REFRESH_EXPIRES_IN',
+    );
+    const durationMs = parseDurationMs(
+      refreshExpiresIn,
+      DEFAULT_REFRESH_EXPIRES_MS,
+    );
+    return new Date(Date.now() + durationMs);
   }
 
   /**
@@ -215,16 +226,16 @@ export class AuthService {
 
     // Generate new session & family identifiers
     const familyId = crypto.randomUUID();
-    const tempSessionId = crypto.randomUUID();
+    const sessionId = crypto.randomUUID();
 
     const { access_token, refresh_token } = await this.generateTokenPair(
       user.id,
       user.email,
-      tempSessionId,
+      sessionId,
       familyId,
     );
 
-    // Persist refresh session in PostgreSQL with SHA-256 hash
+    // Persist refresh session in PostgreSQL with matching session ID and SHA-256 hash
     const expiresAt = this.calculateRefreshExpiry();
     const session = await this.sessionsService.createSession(
       user.id,
@@ -232,6 +243,7 @@ export class AuthService {
       familyId,
       expiresAt,
       metadata,
+      sessionId,
     );
 
     await this.safeAuditLog({
@@ -260,6 +272,8 @@ export class AuthService {
   ): Promise<{ access_token: string; refresh_token: string }> {
     const refreshSecret =
       this.configService.getOrThrow<string>('JWT_REFRESH_SECRET');
+    const issuer = this.configService.get<string>('JWT_ISSUER');
+    const audience = this.configService.get<string>('JWT_AUDIENCE');
 
     let payload: JwtRefreshPayload;
     try {
@@ -267,6 +281,8 @@ export class AuthService {
         rawRefreshToken,
         {
           secret: refreshSecret,
+          ...(issuer ? { issuer } : {}),
+          ...(audience ? { audience } : {}),
         },
       );
     } catch {
@@ -327,6 +343,7 @@ export class AuthService {
         payload.familyId,
         newExpiresAt,
         metadata,
+        newSessionId,
       );
     } catch (err: any) {
       await this.safeAuditLog({
@@ -352,35 +369,60 @@ export class AuthService {
   }
 
   /**
-   * Revoke current session (idempotent).
+   * Validate refresh token and revoke the corresponding session in PostgreSQL.
    */
   async logout(
     rawRefreshToken?: string,
     metadata?: ClientMetadata,
   ): Promise<void> {
     if (!rawRefreshToken) {
-      return;
+      throw new UnauthorizedException('Refresh token cookie is missing');
     }
 
+    const refreshSecret =
+      this.configService.getOrThrow<string>('JWT_REFRESH_SECRET');
+    const issuer = this.configService.get<string>('JWT_ISSUER');
+    const audience = this.configService.get<string>('JWT_AUDIENCE');
+
+    let payload: JwtRefreshPayload;
     try {
-      const payload = this.jwtService.decode(
+      payload = await this.jwtService.verifyAsync<JwtRefreshPayload>(
         rawRefreshToken,
-      ) as JwtRefreshPayload | null;
-
-      if (payload?.sessionId) {
-        await this.sessionsService.revokeSession(payload.sessionId);
-        await this.safeAuditLog({
-          userId: payload.sub,
-          action: AuditAction.LOGOUT,
-          resource: 'auth',
-          resourceId: payload.sessionId,
-          ipAddress: metadata?.ipAddress,
-          userAgent: metadata?.userAgent,
-        });
-      }
-    } catch (err) {
-      this.logger.warn('Error during logout revocation:', err);
+        {
+          secret: refreshSecret,
+          ...(issuer ? { issuer } : {}),
+          ...(audience ? { audience } : {}),
+        },
+      );
+    } catch {
+      throw new UnauthorizedException('Invalid or expired refresh token');
     }
+
+    if (
+      payload.token_type !== 'refresh' ||
+      !payload.sub ||
+      !payload.sessionId
+    ) {
+      throw new UnauthorizedException('Invalid refresh token payload');
+    }
+
+    const revoked = await this.sessionsService.revokeVerifiedSession(
+      payload.sessionId,
+      rawRefreshToken,
+    );
+
+    if (!revoked) {
+      throw new InternalServerErrorException('Failed to revoke session');
+    }
+
+    await this.safeAuditLog({
+      userId: payload.sub,
+      action: AuditAction.LOGOUT,
+      resource: 'auth',
+      resourceId: payload.sessionId,
+      ipAddress: metadata?.ipAddress,
+      userAgent: metadata?.userAgent,
+    });
   }
 
   /**

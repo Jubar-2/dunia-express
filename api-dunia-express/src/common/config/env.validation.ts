@@ -97,5 +97,14 @@ export function validateEnv(config: Record<string, unknown>) {
     );
   }
 
+  if (
+    validatedConfig.NODE_ENV === Environment.Production &&
+    !validatedConfig.FRONTEND_ORIGIN?.trim()
+  ) {
+    throw new Error(
+      'Security error: FRONTEND_ORIGIN is required in production.',
+    );
+  }
+
   return validatedConfig;
 }

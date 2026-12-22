@@ -1,13 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Lock, Package, X } from "lucide-react";
 import { FormBreadcrumb } from "@/components/common/form-breadcrumb";
 import { StickySaveBar } from "@/components/common/sticky-save-bar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api-client";
+import { ApiError, resolveMediaUrl } from "@/lib/api-client";
 import {
   ProductGeneralCard,
   ProductMediaCard,
@@ -20,6 +20,7 @@ import {
   ProductPublishingCard,
   ProductOrganizationCard,
 } from "../_components";
+import type { VariantOptionItem } from "../_components/product-form/product-variants-card";
 import {
   INITIAL_PRODUCT_FORM_VALUES,
   PRODUCT_WEIGHT_UNITS,
@@ -27,17 +28,24 @@ import {
 } from "../_types";
 import {
   createProduct,
+  fetchProductByIdOrSlug,
   fetchBrands,
   fetchCategories,
   fetchCollections,
   loginAdmin,
   uploadProductImages,
+  updateProduct,
   type ApiBrand,
   type ApiCategory,
   type ApiCollection,
+  type ApiProductDetail,
   type CreateProductImagePayload,
   type CreateProductPayload,
   type CreateProductVariantPayload,
+  type UpdateProductPayload,
+  fetchProducts,
+  createTag,
+  type ApiProductImage,
 } from "../_api/products.api";
 
 const UUID_REGEX =
@@ -45,9 +53,15 @@ const UUID_REGEX =
 
 export default function NewProductPage() {
   const router = useRouter();
+  const params = useParams<{ id?: string }>();
+  const productId = params?.id;
+  const isEditing = Boolean(productId);
   const [form, setForm] = React.useState<ProductFormValues>(
     INITIAL_PRODUCT_FORM_VALUES
   );
+  const [productOptions, setProductOptions] = React.useState<VariantOptionItem[]>([]);
+  const [loadedProduct, setLoadedProduct] = React.useState<ApiProductDetail | null>(null);
+  const [isLoadingProduct, setIsLoadingProduct] = React.useState(isEditing);
   const [isDirty, setIsDirty] = React.useState(false);
   const [isSaving, setIsSaving] = React.useState(false);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>(
@@ -55,6 +69,14 @@ export default function NewProductPage() {
   );
   const [errorBanner, setErrorBanner] = React.useState<string | null>(null);
   const [successBanner, setSuccessBanner] = React.useState<string | null>(null);
+  const [defaultVariantImage, setDefaultVariantImage] = React.useState<File | null>(null);
+  const [existingMedia, setExistingMedia] = React.useState<ApiProductImage[]>([]);
+  const [loadedImageMeta, setLoadedImageMeta] = React.useState<
+    Map<string, { isThumbnail: boolean; position: number }>
+  >(new Map());
+  const [isMediaLibraryOpen, setIsMediaLibraryOpen] = React.useState(false);
+  const [isLoadingMediaLibrary, setIsLoadingMediaLibrary] = React.useState(false);
+  const submittingRef = React.useRef(false);
 
   const [categories, setCategories] = React.useState<ApiCategory[]>([]);
   const [brands, setBrands] = React.useState<ApiBrand[]>([]);
@@ -91,6 +113,106 @@ export default function NewProductPage() {
     };
   }, []);
 
+  React.useEffect(() => {
+    if (!productId) return;
+
+    const currentProductId = productId;
+    let mounted = true;
+    async function loadProduct() {
+      setIsLoadingProduct(true);
+      setErrorBanner(null);
+      try {
+        const product = await fetchProductByIdOrSlug(currentProductId);
+        if (!mounted) return;
+        const firstVariant = product.variants[0];
+        const options = (product.options ?? []).map((option, index) => ({
+          id: `${product.id}-option-${index}`,
+          name: option.name,
+          values: option.values,
+        }));
+        const hasConfiguredVariants = options.length > 0 || product.variants.length > 1;
+        setLoadedProduct(product);
+        setProductOptions(options);
+        setLoadedImageMeta(
+          new Map(
+            (product.images ?? []).map((image) => [
+              image.id,
+              { isThumbnail: image.isThumbnail, position: image.position },
+            ]),
+          ),
+        );
+        setForm({
+          ...INITIAL_PRODUCT_FORM_VALUES,
+          title: product.title,
+          description: product.description ?? "",
+          media: (product.images ?? []).map((image) => ({
+            id: image.id,
+            url: resolveMediaUrl(image.url),
+            name: image.altText || product.title,
+          })),
+          category: product.category?.id ?? "",
+          price: firstVariant?.price ?? "0",
+          compareAtPrice: firstVariant?.compareAtPrice ?? "",
+          costPerItem: firstVariant?.buyAmount ?? "",
+          unitPriceEnabled: Boolean(firstVariant?.unitPrice),
+          unitPriceTotalAmount: firstVariant?.unitPrice?.totalAmount ?? "",
+          unitPriceTotalUnit: firstVariant?.unitPrice?.subUnit ?? "g",
+          unitPriceBaseMeasureAmount: firstVariant?.unitPrice?.baseMeasureAmount ?? "1",
+          unitPriceUnit: firstVariant?.unitPrice?.unit ?? "kg",
+          sku: firstVariant?.sku ?? "",
+          locationQuantity: String(firstVariant?.onHand ?? firstVariant?.quantity ?? 0),
+          isPhysicalProduct: product.productType === "PHYSICAL",
+          status: product.status.toLowerCase() as ProductFormValues["status"],
+          productType: product.productType,
+          vendor: product.brandId ?? "",
+          collections: (product.collections ?? []).map((collection) => collection.id),
+          tags: (product.tags ?? []).map((tag) => tag.value),
+          seoTitle: product.metaTitle ?? "",
+          seoDescription: product.metaDescription ?? "",
+          seoHandle: product.slug,
+          ogTitle: product.ogTitle ?? "",
+          ogDescription: product.ogDescription ?? "",
+          ogImage: product.ogImage ?? "",
+          variants: hasConfiguredVariants
+            ? product.variants.map((variant) => ({
+                id: variant.id,
+                sku: variant.sku ?? "",
+                price: variant.price,
+                compareAtPrice: variant.compareAtPrice ?? "",
+                quantity: String(variant.onHand ?? variant.quantity ?? 0),
+                onHand:
+                  variant.onHand !== undefined
+                    ? String(variant.onHand)
+                    : undefined,
+                locationId: variant.locationId,
+                buyAmount: variant.buyAmount ?? "0",
+                taxAmount: variant.taxAmount ?? "0",
+                image: variant.image ?? undefined,
+                label:
+                  variant.optionValues?.map((value) => value.value).join(" / ") ||
+                  variant.sku ||
+                  "",
+                optionValues: variant.optionValues,
+                unitPrice: variant.unitPrice,
+              }))
+            : [],
+        });
+        setIsDirty(false);
+      } catch (error) {
+        if (mounted) {
+          setErrorBanner(error instanceof ApiError ? error.message : "Could not load product details.");
+        }
+      } finally {
+        if (mounted) setIsLoadingProduct(false);
+      }
+    }
+
+    void loadProduct();
+    return () => {
+      mounted = false;
+    };
+  }, [productId]);
+
   function updateField<K extends keyof ProductFormValues>(
     key: K,
     val: ProductFormValues[K]
@@ -106,6 +228,38 @@ export default function NewProductPage() {
     }
   }
 
+  async function openExistingMedia() {
+    setIsMediaLibraryOpen(true);
+    if (existingMedia.length > 0) return;
+    setIsLoadingMediaLibrary(true);
+    try {
+      const response = await fetchProducts({ page: 1, limit: 100 });
+      const uniqueImages = new Map<string, ApiProductImage>();
+      for (const product of response.items) {
+        for (const image of product.images ?? []) {
+          if (image.url && !uniqueImages.has(image.url)) {
+            uniqueImages.set(image.url, image);
+          }
+        }
+      }
+      setExistingMedia(Array.from(uniqueImages.values()));
+    } catch (error) {
+      setErrorBanner(error instanceof ApiError ? error.message : "Could not load existing images.");
+      setIsMediaLibraryOpen(false);
+    } finally {
+      setIsLoadingMediaLibrary(false);
+    }
+  }
+
+  function selectExistingImage(image: ApiProductImage) {
+    const url = resolveMediaUrl(image.url);
+    updateField("media", [
+      ...form.media,
+      { id: `existing-${image.id}-${form.media.length}`, url, name: image.altText || "Existing image" },
+    ]);
+    setIsMediaLibraryOpen(false);
+  }
+
   function validateForm(): boolean {
     const errors: Record<string, string> = {};
     const trimmedTitle = form.title.trim();
@@ -116,16 +270,71 @@ export default function NewProductPage() {
       errors.title = "Product title must be at least 2 characters";
     }
 
+    const hasVariantPricing =
+      !isEditing ||
+      Boolean(loadedProduct?.variants.length || form.variants?.length);
     const parsedPrice = Number(form.price);
-    if (!form.price.trim() || Number.isNaN(parsedPrice) || parsedPrice < 0.01) {
+    if (
+      hasVariantPricing &&
+      (!form.price.trim() || Number.isNaN(parsedPrice) || parsedPrice < 0.01)
+    ) {
       errors.price = "Price must be at least 0.01";
+    }
+    if (form.sku.trim().length > 100) errors.sku = "SKU must be 100 characters or fewer";
+    if (form.tags.some((tag) => tag.length > 255)) errors.tags = "Tags must be 255 characters or fewer";
+
+    const variants = form.variants ?? [];
+    const seenSkus = new Set<string>();
+    variants.forEach((variant, index) => {
+      const parsedVariantPrice = Number(variant.price);
+      if (!variant.price.trim() || !Number.isFinite(parsedVariantPrice) || parsedVariantPrice < 0) {
+        errors[`variants.${index}.price`] = "Variant price must be zero or greater";
+      }
+      if (form.compareAtPrice.trim() && Number.isFinite(Number(form.compareAtPrice)) && Number(form.compareAtPrice) < parsedVariantPrice) {
+        errors[`variants.${index}.compareAtPrice`] = "Compare-at price must be at least the variant price";
+      }
+      const quantity = Number(variant.quantity);
+      if (!variant.quantity.trim() || !Number.isInteger(quantity) || quantity < 0) {
+        errors[`variants.${index}.quantity`] = "Inventory must be a whole number of zero or greater";
+      }
+      const sku = variant.sku.trim().toUpperCase();
+      if (sku.length > 100) errors[`variants.${index}.sku`] = "SKU must be 100 characters or fewer";
+      if (sku && seenSkus.has(sku)) errors[`variants.${index}.sku`] = "Variant SKUs must be unique";
+      if (sku) seenSkus.add(sku);
+      const cost = variant.buyAmount?.trim() || form.costPerItem.trim();
+      if (cost && (!Number.isFinite(Number(cost)) || Number(cost) < 0)) {
+        errors[`variants.${index}.buyAmount`] = "Cost must be zero or greater";
+      }
+    });
+
+    if (form.costPerItem.trim() && (!Number.isFinite(Number(form.costPerItem)) || Number(form.costPerItem) < 0)) {
+      errors.costPerItem = "Cost per item must be zero or greater";
+    }
+    if (variants.length === 0 && hasVariantPricing) {
+      const defaultQuantity = Number(form.locationQuantity);
+      if (!form.locationQuantity.trim() || !Number.isInteger(defaultQuantity) || defaultQuantity < 0) {
+        errors.locationQuantity = "Inventory must be a whole number of zero or greater";
+      }
+    }
+
+    const imageFiles = [
+      ...form.media.flatMap((media) => media.file instanceof File ? [media.file] : []),
+      ...(defaultVariantImage ? [defaultVariantImage] : []),
+      ...variants.flatMap((variant) => variant.imageFile ? [variant.imageFile] : []),
+    ];
+    if (imageFiles.length > 10) errors.media = "Upload no more than 10 images per product.";
+    if (imageFiles.some((file) => !/^image\/(jpeg|jpg|png|webp|gif|avif)$/.test(file.type))) {
+      errors.media = "Only JPEG, PNG, WebP, GIF, and AVIF images are supported.";
+    }
+    if (imageFiles.some((file) => file.size > 5 * 1024 * 1024)) {
+      errors.media = "Each image must be 5 MB or smaller.";
     }
 
     if (form.compareAtPrice.trim()) {
       const parsedCompare = Number(form.compareAtPrice);
-      if (Number.isNaN(parsedCompare) || parsedCompare < 0) {
+      if (!Number.isFinite(parsedCompare) || parsedCompare < 0) {
         errors.compareAtPrice = "Compare-at price must be a valid number";
-      } else if (!Number.isNaN(parsedPrice) && parsedCompare < parsedPrice) {
+      } else if (hasVariantPricing && parsedCompare < parsedPrice) {
         errors.compareAtPrice =
           "Compare-at price must be greater than or equal to Price";
       }
@@ -151,51 +360,130 @@ export default function NewProductPage() {
 
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
-      setErrorBanner("Please fix the highlighted fields before saving.");
+      setErrorBanner(`Please fix the highlighted fields before saving. ${Object.values(errors)[0]}`);
       return false;
     }
     return true;
   }
 
-  function buildVariantsPayload(): CreateProductVariantPayload[] | undefined {
-    if (form.variants && form.variants.length > 0) {
-      return form.variants
-        .filter((v) => v.sku.trim())
-        .map((v) => ({
-          sku: v.sku.trim(),
-          price: Number(v.price) || Number(form.price),
-          quantity: Math.max(0, parseInt(v.quantity, 10) || 0),
-        }));
+  function buildVariantsPayload(uploadedUrls: Map<File, string>): CreateProductVariantPayload[] {
+    if (
+      isEditing &&
+      loadedProduct &&
+      (loadedProduct.variants.length === 0 ||
+        (Boolean(loadedProduct.options?.length) &&
+          productOptions.length === 0 &&
+          (form.variants?.length ?? 0) === 0))
+    ) {
+      return [];
     }
 
-    if (form.sku.trim()) {
-      const priceNum = Number(form.price);
-      const compareNum = form.compareAtPrice.trim()
-        ? Number(form.compareAtPrice)
-        : undefined;
-      return [
-        {
-          sku: form.sku.trim(),
-          price: priceNum,
-          ...(compareNum !== undefined && !Number.isNaN(compareNum)
-            ? { compareAtPrice: compareNum }
+    const compareAtPrice = form.compareAtPrice.trim() ? Number(form.compareAtPrice) : undefined;
+    const commonCost = form.costPerItem.trim() ? Number(form.costPerItem) : 0;
+    const optionValuesForLabel = (label?: string) => {
+      if (!label || productOptions.length === 0) return undefined;
+      const values = label.split(" / ");
+      return productOptions
+        .map((option, index) => {
+          const value = values[index];
+          return value ? { name: option.name, value } : undefined;
+        })
+        .filter((value): value is { name: string; value: string } => Boolean(value));
+    };
+    const unitPricePayload = form.unitPriceEnabled
+    ? {
+        totalAmount: Number(form.unitPriceTotalAmount),
+        baseMeasureAmount: Number(form.unitPriceBaseMeasureAmount),
+        unit: form.unitPriceUnit,
+        subUnit: form.unitPriceTotalUnit,
+      }
+    : null;
+    if (form.variants?.length) {
+    return form.variants.map((variant, index) => {
+        const imageFile = variant.imageFile ?? (index === 0 ? defaultVariantImage ?? undefined : undefined);
+        const variantCompareAt = variant.compareAtPrice?.trim()
+          ? Number(variant.compareAtPrice)
+          : isEditing
+            ? undefined
+            : compareAtPrice;
+        return ({
+        ...(variant.id ? { id: variant.id } : {}),
+        sku: variant.sku.trim() || null,
+        price: Number(variant.price),
+        ...(variantCompareAt !== undefined
+          ? { compareAtPrice: variantCompareAt }
+          : isEditing
+            ? { compareAtPrice: null }
             : {}),
-          quantity: Math.max(0, parseInt(form.locationQuantity, 10) || 0),
-        },
-      ];
+        quantity: form.inventoryTracked ? Number(variant.quantity) : 0,
+        buyAmount: variant.buyAmount?.trim() ? Number(variant.buyAmount) : commonCost,
+        taxAmount: variant.taxAmount?.trim() ? Number(variant.taxAmount) : 0,
+        ...(variant.locationId ? { locationId: variant.locationId } : {}),
+        ...(variant.onHand !== undefined
+          ? { onHand: form.inventoryTracked ? Number(variant.quantity) : 0 }
+          : {}),
+        optionValues:
+          optionValuesForLabel(variant.label) ??
+          (isEditing ? [] : variant.optionValues ?? []),
+        ...(index === 0 && (form.unitPriceEnabled || isEditing)
+          ? { unitPrice: unitPricePayload }
+          : variant.unitPrice
+            ? {
+                unitPrice: {
+                  totalAmount: Number(variant.unitPrice.totalAmount),
+                  baseMeasureAmount: Number(variant.unitPrice.baseMeasureAmount),
+                  unit: variant.unitPrice.unit,
+                  subUnit: variant.unitPrice.subUnit,
+                },
+              }
+            : {}),
+        ...(imageFile && uploadedUrls.has(imageFile)
+          ? { image: uploadedUrls.get(imageFile), altText: variant.label || form.title.trim() }
+          : variant.image
+            ? { image: variant.image, altText: variant.label || form.title.trim() }
+            : variant.image === null
+              ? { image: null }
+              : {}),
+        });
+      });
     }
 
-    return undefined;
+    const existingVariant = loadedProduct?.variants[0];
+    return [{
+      ...(existingVariant ? { id: existingVariant.id } : {}),
+      sku: form.sku.trim() || null,
+      price: Number(form.price),
+      ...(compareAtPrice !== undefined
+        ? { compareAtPrice }
+        : isEditing
+          ? { compareAtPrice: null }
+          : {}),
+      quantity: form.inventoryTracked ? Number(form.locationQuantity) || 0 : 0,
+      buyAmount: commonCost,
+      taxAmount: Number(existingVariant?.taxAmount ?? 0),
+      ...(existingVariant?.locationId ? { locationId: existingVariant.locationId } : {}),
+      ...(existingVariant && (existingVariant.inventory?.length || existingVariant.locationId)
+        ? { onHand: form.inventoryTracked ? Number(form.locationQuantity) || 0 : 0 }
+        : {}),
+      ...(isEditing ? { optionValues: [] } : {}),
+      ...(form.unitPriceEnabled || isEditing ? { unitPrice: unitPricePayload } : {}),
+      ...(defaultVariantImage && uploadedUrls.has(defaultVariantImage)
+        ? { image: uploadedUrls.get(defaultVariantImage), altText: form.title.trim() }
+        : existingVariant?.image
+          ? { image: existingVariant.image, altText: existingVariant.altText || form.title.trim() }
+          : {}),
+    }];
   }
 
   async function submitProduct(overrideStatus?: "ACTIVE" | "DRAFT") {
-    if (isSaving) return;
+    if (isSaving || submittingRef.current) return;
 
     setErrorBanner(null);
     setSuccessBanner(null);
 
     if (!validateForm()) return;
 
+    submittingRef.current = true;
     setIsSaving(true);
     pendingStatusRef.current = overrideStatus;
 
@@ -204,93 +492,126 @@ export default function NewProductPage() {
       const pendingFiles = form.media
         .filter((m) => m.file instanceof File)
         .map((m) => m.file as File);
+      const variantFiles = form.variants?.flatMap((variant) => variant.imageFile ? [variant.imageFile] : []) ?? [];
+      const filesToUpload = [
+        ...pendingFiles,
+        ...(defaultVariantImage ? [defaultVariantImage] : []),
+        ...variantFiles,
+      ];
 
       let uploadedResults: { url: string; originalName: string }[] = [];
-      if (pendingFiles.length > 0) {
-        uploadedResults = await uploadProductImages(pendingFiles);
+      if (filesToUpload.length > 0) {
+        uploadedResults = await uploadProductImages(filesToUpload);
+      }
+      if (uploadedResults.length !== filesToUpload.length || uploadedResults.some((result) => !result.url)) {
+        throw new ApiError("One or more product images could not be uploaded.", 422);
       }
 
-      let uploadedCursor = 0;
+      const uploadedUrls = new Map<File, string>();
+      filesToUpload.forEach((file, index) => {
+        const url = uploadedResults[index]?.url;
+        if (url) uploadedUrls.set(file, url);
+      });
+
+      const hasLoadedThumbnail = form.media.some(
+        (media) => loadedImageMeta.get(media.id)?.isThumbnail,
+      );
       const imagesPayload: CreateProductImagePayload[] = form.media
         .map((m, idx) => {
           let resolvedUrl = m.url;
           if (m.file instanceof File) {
-            const uploaded = uploadedResults[uploadedCursor++];
-            resolvedUrl = uploaded?.url || "";
+            resolvedUrl = uploadedUrls.get(m.file) || "";
           }
+          const imageMeta = loadedImageMeta.get(m.id);
           return {
             url: resolvedUrl,
             altText: m.name || form.title.trim(),
-            isThumbnail: idx === 0,
-            position: idx,
+            isThumbnail: Boolean(imageMeta?.isThumbnail || (!hasLoadedThumbnail && idx === 0)),
+            position: imageMeta?.position ?? idx,
           };
         })
         .filter((img) => img.url && !img.url.startsWith("blob:"));
 
-      // 2. Map pricing: regularPrice >= offerPrice
       const sellingPrice = Number(form.price);
       const compareAt = form.compareAtPrice.trim()
         ? Number(form.compareAtPrice)
         : undefined;
 
-      const regularPrice =
-        compareAt !== undefined && compareAt > sellingPrice
-          ? compareAt
-          : sellingPrice;
-      const offerPrice =
-        compareAt !== undefined && compareAt > sellingPrice
-          ? sellingPrice
-          : undefined;
-
-      const targetStatus: "ACTIVE" | "DRAFT" =
-        overrideStatus ?? (form.status === "active" ? "ACTIVE" : "DRAFT");
+      const targetStatus =
+        overrideStatus ??
+        (form.status === "active" ? "ACTIVE" : form.status === "archived" ? "ARCHIVED" : "DRAFT");
 
       const payload: CreateProductPayload = {
         title: form.title.trim(),
         slug: form.seoHandle?.trim() || undefined,
         description: form.description?.trim() || undefined,
-        regularPrice,
-        offerPrice,
+        price: sellingPrice,
+        compareAtPrice: compareAt,
+        sku: form.sku.trim() || null,
         status: targetStatus,
         productType: form.isPhysicalProduct ? "PHYSICAL" : "DIGITAL",
         brandId: UUID_REGEX.test(form.vendor) ? form.vendor : undefined,
         categoryId: UUID_REGEX.test(form.category) ? form.category : undefined,
-        collectionIds:
-          form.collections.filter((id) => UUID_REGEX.test(id)).length > 0
-            ? form.collections.filter((id) => UUID_REGEX.test(id))
-            : undefined,
-        variants: buildVariantsPayload(),
-        images: imagesPayload.length > 0 ? imagesPayload : undefined,
+        collectionIds: form.collections.filter((id) => UUID_REGEX.test(id)),
+        variants: buildVariantsPayload(uploadedUrls),
+        images: imagesPayload,
+        tags: form.tags,
         metaTitle: form.seoTitle?.trim() || undefined,
         metaDescription: form.seoDescription?.trim() || undefined,
+        metaKeywords: form.tags.length > 0 ? form.tags.join(", ") : undefined,
+        ogTitle: form.ogTitle?.trim() || form.seoTitle?.trim() || form.title.trim(),
+        ogDescription: form.ogDescription?.trim() || form.seoDescription?.trim() || form.description.trim() || undefined,
+        ogImage: form.ogImage?.trim() || undefined,
       };
 
-      const created = await createProduct(payload);
+      const updatePayload: UpdateProductPayload = {
+        ...payload,
+        description: form.description.trim() || null,
+        categoryId: form.category || null,
+        brandId: form.vendor || null,
+        metaTitle: form.seoTitle?.trim() || null,
+        metaDescription: form.seoDescription?.trim() || null,
+        metaKeywords: loadedProduct?.metaKeywords ?? null,
+        ogTitle: form.ogTitle?.trim() || null,
+        ogDescription: form.ogDescription?.trim() || null,
+        ogImage: form.ogImage?.trim() || null,
+      };
+      if (loadedProduct?.variants.length === 0) {
+        delete updatePayload.price;
+      }
+
+      const saved = isEditing && productId
+        ? await updateProduct(productId, updatePayload)
+        : await createProduct(payload);
 
       setIsDirty(false);
+      setLoadedProduct(saved);
       setSuccessBanner(
-        `Product "${created.title}" created successfully (${created.status}).`
+        `Product "${saved.title}" ${isEditing ? "updated" : "created"} successfully (${saved.status}).`
       );
 
-      setTimeout(() => {
-        router.push(`/admin/products/${created.id}`);
-      }, 600);
+      if (!isEditing) {
+        setTimeout(() => {
+          router.push(`/admin/products/${saved.id}`);
+        }, 600);
+      }
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 401) {
           setShowAuthModal(true);
           setErrorBanner(
-            "Authentication required. Please sign in with your admin account to create products."
+            `Authentication required. Please sign in with your admin account to ${isEditing ? "update" : "create"} products.`
           );
         } else {
           setErrorBanner(err.message);
         }
       } else {
         setErrorBanner(
-          "An unexpected error occurred while creating the product."
+          `An unexpected error occurred while ${isEditing ? "updating" : "creating"} the product.`
         );
       }
     } finally {
+      submittingRef.current = false;
       setIsSaving(false);
     }
   }
@@ -316,18 +637,44 @@ export default function NewProductPage() {
   }
 
   function handleDiscard() {
+    if (isEditing) {
+      window.location.reload();
+      return;
+    }
     setForm(INITIAL_PRODUCT_FORM_VALUES);
+    setDefaultVariantImage(null);
     setFieldErrors({});
     setErrorBanner(null);
     setSuccessBanner(null);
     setIsDirty(false);
   }
 
+  if (isLoadingProduct) {
+    return (
+      <div className="mx-auto max-w-6xl px-8 py-8 text-sm text-neutral-500" role="status">
+        Loading product details...
+      </div>
+    );
+  }
+
+  if (isEditing && !loadedProduct) {
+    return (
+      <div className="mx-auto max-w-6xl px-8 py-8">
+        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+          {errorBanner || "Could not load product details."}
+        </div>
+        <Button type="button" variant="outline" className="mt-4" onClick={() => router.push("/admin/products")}>
+          Back to products
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-6xl px-8 py-6 text-sm text-neutral-900">
       {/* Breadcrumb Header matching collections/new standard */}
       <FormBreadcrumb
-        title="Add product"
+        title={isEditing ? "Edit product" : "Add product"}
         icon={Package}
         parentHref="/admin/products"
       />
@@ -375,6 +722,8 @@ export default function NewProductPage() {
 
           <ProductMediaCard
             media={form.media}
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+            onSelectExisting={() => void openExistingMedia()}
             onUpload={(files) => {
               const newItems = Array.from(files).map((f, idx) => ({
                 id: `${f.name}-${Date.now()}-${idx}`,
@@ -400,6 +749,7 @@ export default function NewProductPage() {
             price={form.price}
             compareAtPrice={form.compareAtPrice}
             costPerItem={form.costPerItem}
+            costPerItemError={fieldErrors.costPerItem}
             unitPriceEnabled={form.unitPriceEnabled}
             unitPriceTotalAmount={form.unitPriceTotalAmount}
             unitPriceTotalUnit={form.unitPriceTotalUnit}
@@ -425,8 +775,14 @@ export default function NewProductPage() {
             inventoryTracked={form.inventoryTracked}
             sellOutOfStock={form.sellOutOfStock}
             sku={form.sku}
+            skuError={fieldErrors.sku}
             barcode={form.barcode}
             quantity={form.locationQuantity}
+            quantityError={fieldErrors.locationQuantity}
+            onVariantImageChange={(file) => {
+              setDefaultVariantImage(file);
+              setIsDirty(true);
+            }}
             onInventoryTrackedChange={(v) => updateField("inventoryTracked", v)}
             onSellOutOfStockChange={(v) => updateField("sellOutOfStock", v)}
             onSkuChange={(v) => updateField("sku", v)}
@@ -450,10 +806,16 @@ export default function NewProductPage() {
           />
 
           <ProductVariantsCard
+            key={loadedProduct?.id ?? "new-product"}
             defaultPrice={form.price}
-            baseSku={form.sku}
             variants={form.variants}
+            initialOptions={isEditing ? productOptions : undefined}
+            onOptionsChange={(options) => {
+              setProductOptions(options);
+              setIsDirty(true);
+            }}
             onVariantsChange={(v) => updateField("variants", v)}
+            fieldErrors={fieldErrors}
           />
 
           <ProductSeoCard
@@ -462,9 +824,15 @@ export default function NewProductPage() {
             seoTitle={form.seoTitle}
             seoDescription={form.seoDescription}
             seoHandle={form.seoHandle}
+            ogTitle={form.ogTitle}
+            ogDescription={form.ogDescription}
+            ogImage={form.ogImage}
             onSeoTitleChange={(v) => updateField("seoTitle", v)}
             onSeoDescriptionChange={(v) => updateField("seoDescription", v)}
             onSeoHandleChange={(v) => updateField("seoHandle", v)}
+            onOgTitleChange={(v) => updateField("ogTitle", v)}
+            onOgDescriptionChange={(v) => updateField("ogDescription", v)}
+            onOgImageChange={(v) => updateField("ogImage", v)}
           />
         </div>
 
@@ -499,10 +867,11 @@ export default function NewProductPage() {
               )
             }
             onAddTag={(tag) => updateField("tags", [...form.tags, tag])}
+            onCreateTag={createTag}
             onRemoveTag={(tag) =>
               updateField(
                 "tags",
-                form.tags.filter((t) => t !== tag)
+                form.tags.filter((t) => t.toLocaleLowerCase() !== tag.toLocaleLowerCase())
               )
             }
           />
@@ -518,12 +887,50 @@ export default function NewProductPage() {
       <StickySaveBar
         isDirty={isDirty}
         isSaving={isSaving}
-        saveLabel="Create product"
+        saveLabel={isEditing ? "Update product" : "Create product"}
         saveDraftLabel="Save as draft"
         onSave={() => void submitProduct()}
         onSaveDraft={() => void submitProduct("DRAFT")}
         onDiscard={handleDiscard}
       />
+
+      {isMediaLibraryOpen && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="existing-media-title"
+            className="w-full max-w-3xl rounded-xl border border-neutral-200 bg-white p-5 shadow-xl"
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h2 id="existing-media-title" className="font-semibold text-neutral-900">Select existing image</h2>
+              <button type="button" onClick={() => setIsMediaLibraryOpen(false)} aria-label="Close image library" className="text-neutral-400 hover:text-neutral-700">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {isLoadingMediaLibrary ? (
+              <p className="py-8 text-center text-sm text-neutral-500">Loading images…</p>
+            ) : existingMedia.length === 0 ? (
+              <p className="py-8 text-center text-sm text-neutral-500">No saved product images are available.</p>
+            ) : (
+              <div className="grid max-h-[60vh] grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-4">
+                {existingMedia.map((image) => (
+                  <button
+                    key={image.id}
+                    type="button"
+                    onClick={() => selectExistingImage(image)}
+                    className="overflow-hidden rounded-lg border border-neutral-200 text-left hover:border-neutral-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-500"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={resolveMediaUrl(image.url)} alt={image.altText || "Saved product image"} className="aspect-square w-full object-cover" />
+                    <span className="block truncate px-2 py-1.5 text-xs text-neutral-600">{image.altText || "Product image"}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       {/* Inline Admin Sign-In Modal if 401 Unauthorized */}
       {showAuthModal && (

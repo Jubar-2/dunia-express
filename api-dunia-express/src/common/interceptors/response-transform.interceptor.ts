@@ -24,7 +24,6 @@ export class ResponseTransformInterceptor<T> implements NestInterceptor<
   ): Observable<StandardResponse<T>> {
     return next.handle().pipe(
       map((data) => {
-        console.log(data);
         // Pass through if already standardized
         if (
           data &&

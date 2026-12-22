@@ -62,6 +62,24 @@ export class ProductController {
   }
 
   @Public()
+  @Get('tags')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Search existing product tags' })
+  async findTags(@Query('search') search?: string) {
+    return this.productService.findTags(search);
+  }
+
+  @Post('tags')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiBearerAuth('access-token')
+  @UseGuards(AbilitiesGuard)
+  @CheckAbilities({ action: Action.Manage, subject: 'ecommerce' })
+  @ApiOperation({ summary: 'Create or reuse a product tag' })
+  async createTag(@Body('value') value: string) {
+    return this.productService.createTag(typeof value === 'string' ? value : '');
+  }
+
+  @Public()
   @Get(':id')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Get single product by UUID or slug' })

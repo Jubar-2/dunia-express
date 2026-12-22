@@ -7,6 +7,7 @@ import {
 } from '../database/schema/index.js';
 
 export interface CreateSessionParams {
+  id?: string;
   userId: string;
   tokenHash: string;
   tokenFamilyId: string;
@@ -36,6 +37,7 @@ export class SessionsRepository {
     const [session] = await client
       .insert(refreshSessions)
       .values({
+        ...(data.id ? { id: data.id } : {}),
         userId: data.userId,
         tokenHash: data.tokenHash,
         tokenFamilyId: data.tokenFamilyId,
@@ -134,6 +136,7 @@ export class SessionsRepository {
       const [newSession] = await tx
         .insert(refreshSessions)
         .values({
+          ...(newData.id ? { id: newData.id } : {}),
           userId: newData.userId,
           tokenHash: newData.tokenHash,
           tokenFamilyId: newData.tokenFamilyId,

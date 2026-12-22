@@ -27,9 +27,15 @@ export function CategoryTableHeader({
           />
         </th>
 
-        {showColumn("name") && (
+        {showColumn("title") && (
           <th className="py-2.5 px-3 text-left font-medium text-[12px]">
             Category
+          </th>
+        )}
+
+        {showColumn("color") && (
+          <th className="py-2.5 px-3 text-left font-medium text-[12px]">
+            Color
           </th>
         )}
 
@@ -39,27 +45,21 @@ export function CategoryTableHeader({
           </th>
         )}
 
+        {showColumn("layer") && (
+          <th className="py-2.5 px-3 text-center font-medium text-[12px]">
+            Layer
+          </th>
+        )}
+
         {showColumn("products") && (
           <th className="py-2.5 px-3 text-right font-medium text-[12px]">
             Products
           </th>
         )}
 
-        {showColumn("status") && (
-          <th className="py-2.5 px-3 text-left font-medium text-[12px]">
-            Status
-          </th>
-        )}
-
-        {showColumn("position") && (
-          <th className="py-2.5 px-3 text-center font-medium text-[12px]">
-            Position
-          </th>
-        )}
-
-        {showColumn("updatedAt") && (
-          <th className="py-2.5 px-3 text-left font-medium text-[12px] hidden md:table-cell">
-            Updated
+        {showColumn("seo") && (
+          <th className="py-2.5 px-3 text-left font-medium text-[12px] hidden lg:table-cell">
+            SEO Meta Title
           </th>
         )}
 

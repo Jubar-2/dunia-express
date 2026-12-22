@@ -8,6 +8,7 @@ import { seedRolesAndPermissions } from './roll-permission.seed.js';
 import { seedConditionsAttributesAndOperators } from './conditions-attributes-operators.seed.js';
 import { users } from '../schema/users.schema.js';
 import { roll } from '../schema/roll.schema.js';
+import { DEFAULT_LOCATION_ID, locations } from '../schema/locations.schema.js';
 
 // Fix Node 20+ Happy Eyeballs / IPv6 ETIMEDOUT bug on dual-stack endpoints (Neon)
 const origConnect = net.Socket.prototype.connect;
@@ -84,6 +85,12 @@ async function runSeed() {
       `   - Operators: ${condResult.operatorsCount} total (${condResult.insertedOperators} newly added)`,
     );
     console.log(`     Operators: ${condResult.operators.join(', ')}`);
+    console.log('     Attribute/operator mappings:');
+    for (const [attribute, operators] of Object.entries(
+      condResult.attributeOperatorMappings,
+    )) {
+      console.log(`       ${attribute}: ${operators.join(', ')}`);
+    }
 
     console.log('\n🌱 Seeding default admin user...');
     const defaultEmail =
@@ -117,6 +124,21 @@ async function runSeed() {
       console.log(`✅ Default user created: ${defaultEmail}`);
     } else {
       console.log(`ℹ️ Default user already exists: ${defaultEmail}`);
+    }
+
+    console.log('\n🌱 Seeding default inventory location...');
+    const [existingLocation] = await db.select().from(locations).limit(1);
+    if (!existingLocation) {
+      await db
+        .insert(locations)
+        .values({
+          id: DEFAULT_LOCATION_ID,
+          locationName: DEFAULT_LOCATION_ID,
+        })
+        .onConflictDoNothing();
+      console.log(`✅ Default inventory location created: ${DEFAULT_LOCATION_ID}`);
+    } else {
+      console.log(`ℹ️ Inventory location already exists: ${existingLocation.id}`);
     }
   } catch (error) {
     console.error('❌ Database seeding failed:', error);

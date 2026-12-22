@@ -1,16 +1,58 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
+  IsEnum,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import {
+  collectionStatusEnum,
+  type CollectionStatus,
+} from '../../database/schema/collections.schema.js';
 import { CreateCollectionRuleDto } from './collectionRule.dto.js';
 
 export class UpdateCollectionDto {
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Replace manually included product IDs for the collection',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  productIds?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Replace manually included variant IDs for the collection',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  variantIds?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Existing collections to include as sources',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  collectionIds?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Existing collections to exclude from automatic membership',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  excludedCollectionIds?: string[];
+
   @ApiPropertyOptional({
     example: 'Summer Electronics 2026',
     description: 'Updated collection title',
@@ -39,17 +81,46 @@ export class UpdateCollectionDto {
   thumbnail?: string;
 
   @ApiPropertyOptional({
+    enum: collectionStatusEnum.enumValues,
     example: 'ACTIVE',
-    description: 'Updated collection status (e.g. ACTIVE, DRAFT, ARCHIVED)',
+    description: 'Updated collection status (ACTIVE, DRAFT, or ARCHIVED)',
+  })
+  @IsOptional()
+  @IsEnum(collectionStatusEnum.enumValues, {
+    message: 'status must be ACTIVE, DRAFT, or ARCHIVED',
+  })
+  status?: CollectionStatus;
+
+  @ApiPropertyOptional({
+    example: 'Summer Electronics | Dunia Express',
+    description: 'Updated SEO meta title',
+    maxLength: 255,
   })
   @IsOptional()
   @IsString()
-  status?: string;
+  @MaxLength(255)
+  metaTitle?: string;
+
+  @ApiPropertyOptional({
+    example: 'Shop curated summer electronics.',
+    description: 'Updated SEO meta description',
+  })
+  @IsOptional()
+  @IsString()
+  metaDescription?: string;
+
+  @ApiPropertyOptional({
+    example: 'electronics, summer, deals',
+    description: 'Updated SEO meta keywords',
+  })
+  @IsOptional()
+  @IsString()
+  metaKeywords?: string;
 
   @ApiPropertyOptional({
     type: () => [CreateCollectionRuleDto],
     description:
-      'If provided, replaces all existing rules and conditions. If omitted, existing rules remain unchanged.',
+      'Replaces all existing rules, conditions, references, and derived membership.',
   })
   @IsOptional()
   @IsArray()

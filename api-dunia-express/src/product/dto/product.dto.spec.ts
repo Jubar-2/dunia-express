@@ -20,6 +20,46 @@ describe('Product DTO Validation', () => {
       expect(dto.status).toBe('DRAFT');
     });
 
+    it('should allow optional buyAmount on product variants', async () => {
+      const dto = plainToInstance(CreateProductDto, {
+        title: 'Variant Cost Product',
+        price: 25,
+        variants: [
+          { price: 25, quantity: 1, buyAmount: 10 },
+          { price: 30, quantity: 2 },
+        ],
+      });
+
+      const errors = await validate(dto, {
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      });
+      expect(errors).toHaveLength(0);
+      expect(dto.variants?.[0].buyAmount).toBe(10);
+      expect(dto.variants?.[1].buyAmount).toBeUndefined();
+    });
+
+    it('should normalize empty SKUs to null and allow omitted SKUs', async () => {
+      const dto = plainToInstance(CreateProductDto, {
+        title: 'Optional SKU Product',
+        price: 25,
+        sku: '   ',
+        variants: [
+          { price: 25, sku: '' },
+          { price: 30 },
+        ],
+      });
+
+      const errors = await validate(dto, {
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      });
+      expect(errors).toHaveLength(0);
+      expect(dto.sku).toBeNull();
+      expect(dto.variants?.[0].sku).toBeNull();
+      expect(dto.variants?.[1].sku).toBeUndefined();
+    });
+
     it('should validate DIGITAL productType and valid URLs', async () => {
       const dto = plainToInstance(CreateProductDto, {
         title: 'Digital Guide',
@@ -101,6 +141,8 @@ describe('Product DTO Validation', () => {
 
       const errors = await validate(dto);
       expect(errors).toHaveLength(0);
+      expect(dto.status).toBeUndefined();
+      expect(dto.productType).toBe('DIGITAL');
     });
   });
 

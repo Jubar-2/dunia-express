@@ -1,28 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrandsController } from './brands.controller.js';
 import { BrandsService } from './brands.service.js';
-import type { Brand } from '../database/schema/index.js';
+import type { BrandListItem } from './brands.repository.js';
 
 describe('BrandsController', () => {
   let controller: BrandsController;
   let service: BrandsService;
 
-  const mockBrand: Brand = {
-    id: 'a1111111-1111-4111-8111-111111111111',
+  const mockBrand: BrandListItem = {
+    id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
     name: 'Apple',
-    slug: 'apple',
-    image: 'https://example.com/apple-logo.png',
-    description: 'Apple consumer electronics brand',
-    isActive: true,
-    createdAt: new Date('2026-01-01T00:00:00.000Z'),
-    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    logo: '/uploads/apple.png',
+    siteUrl: 'https://www.apple.com',
+    status: 'active',
+    featured: 'featured',
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    updatedAt: new Date('2026-01-02T00:00:00Z'),
+    productsCount: 2,
   };
 
   beforeEach(() => {
     service = {
       findAll: vi.fn(),
+      findOptions: vi.fn(),
       findById: vi.fn(),
-      findByIdOrSlug: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
@@ -35,76 +36,65 @@ describe('BrandsController', () => {
     expect(controller).toBeDefined();
   });
 
-  describe('findAll', () => {
-    it('should call brandsService.findAll', async () => {
-      const mockResult = {
-        items: [mockBrand],
-        total: 1,
-        page: 1,
-        limit: 10,
-        totalPages: 1,
-      };
-      vi.mocked(service.findAll).mockResolvedValue(mockResult);
+  it('lists brands with filters and pagination', async () => {
+    const paginated = {
+      items: [mockBrand],
+      meta: { total: 1, page: 1, limit: 10, totalPages: 1 },
+    };
+    vi.mocked(service.findAll).mockResolvedValue(paginated);
 
-      const result = await controller.findAll();
-      expect(result).toEqual(mockResult);
-      expect(service.findAll).toHaveBeenCalledWith(undefined);
-    });
+    const query = { page: 1, limit: 10, status: 'active' as const, featured: 'featured' as const };
+    const result = await controller.findAll(query);
+    expect(result).toEqual(paginated);
+    expect(service.findAll).toHaveBeenCalledWith(query);
   });
 
-  describe('findOne', () => {
-    it('should call brandsService.findByIdOrSlug', async () => {
-      vi.mocked(service.findByIdOrSlug).mockResolvedValue(mockBrand);
+  it('returns brand options filtered by status and search', async () => {
+    vi.mocked(service.findOptions).mockResolvedValue([mockBrand]);
 
-      const result = await controller.findOne(mockBrand.id);
-      expect(result).toEqual(mockBrand);
-      expect(service.findByIdOrSlug).toHaveBeenCalledWith(mockBrand.id);
-    });
+    const result = await controller.getOptions('active', 'app');
+    expect(result).toEqual([mockBrand]);
+    expect(service.findOptions).toHaveBeenCalledWith('active', 'app');
   });
 
-  describe('create', () => {
-    it('should call brandsService.create with valid dto', async () => {
-      const dto = {
-        name: 'Apple',
-        slug: 'apple',
-        image: 'https://example.com/apple-logo.png',
-        description: 'Apple consumer electronics brand',
-        isActive: true,
-      };
-      vi.mocked(service.create).mockResolvedValue(mockBrand);
+  it('returns single brand by id', async () => {
+    vi.mocked(service.findById).mockResolvedValue(mockBrand);
 
-      const result = await controller.create(dto);
-      expect(result).toEqual(mockBrand);
-      expect(service.create).toHaveBeenCalledWith(dto);
-    });
+    const result = await controller.findOne(mockBrand.id);
+    expect(result).toEqual(mockBrand);
+    expect(service.findById).toHaveBeenCalledWith(mockBrand.id);
   });
 
-  describe('update', () => {
-    it('should call brandsService.update with valid id and dto', async () => {
-      const dto = {
-        name: 'Apple Inc.',
-        slug: 'apple-inc',
-      };
-      const updatedBrand = { ...mockBrand, ...dto };
-      vi.mocked(service.update).mockResolvedValue(updatedBrand);
+  it('creates a brand', async () => {
+    const dto = {
+      name: 'Apple',
+      logo: '/uploads/apple.png',
+      siteUrl: 'https://www.apple.com',
+      status: 'active' as const,
+      featured: 'featured' as const,
+    };
+    vi.mocked(service.create).mockResolvedValue(mockBrand);
 
-      const result = await controller.update(mockBrand.id, dto);
-      expect(result).toEqual(updatedBrand);
-      expect(service.update).toHaveBeenCalledWith(mockBrand.id, dto);
-    });
+    const result = await controller.create(dto);
+    expect(result).toEqual(mockBrand);
+    expect(service.create).toHaveBeenCalledWith(dto);
   });
 
-  describe('delete', () => {
-    it('should call brandsService.delete with id', async () => {
-      const deleteResult = {
-        id: mockBrand.id,
-        message: 'Brand deleted successfully',
-      };
-      vi.mocked(service.delete).mockResolvedValue(deleteResult);
+  it('updates a brand', async () => {
+    const dto = { status: 'inactive' as const };
+    vi.mocked(service.update).mockResolvedValue({ ...mockBrand, status: 'inactive' });
 
-      const result = await controller.delete(mockBrand.id);
-      expect(result).toEqual(deleteResult);
-      expect(service.delete).toHaveBeenCalledWith(mockBrand.id);
-    });
+    const result = await controller.update(mockBrand.id, dto);
+    expect(result.status).toBe('inactive');
+    expect(service.update).toHaveBeenCalledWith(mockBrand.id, dto);
+  });
+
+  it('deletes a brand', async () => {
+    const res = { id: mockBrand.id, message: 'Brand deleted successfully' };
+    vi.mocked(service.delete).mockResolvedValue(res);
+
+    const result = await controller.delete(mockBrand.id);
+    expect(result).toEqual(res);
+    expect(service.delete).toHaveBeenCalledWith(mockBrand.id);
   });
 });

@@ -18,6 +18,7 @@ import {
   ApiBearerAuth,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -29,6 +30,7 @@ import { CentralizedExceptionFilter } from '../common/filters/http-exception.fil
 import { ResponseTransformInterceptor } from '../common/interceptors/response-transform.interceptor.js';
 import { BrandsService } from './brands.service.js';
 import { CreateBrandDto, UpdateBrandDto, QueryBrandDto } from './dto/index.js';
+import type { BrandStatus } from '../database/schema/brand.schema.js';
 
 @ApiTags('Brands')
 @Controller(['api/brands', 'brands'])
@@ -41,7 +43,8 @@ export class BrandsController {
   @Get()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'List all brands with optional filtering and pagination',
+    summary:
+      'List brands with search, status/featured filtering, sorting, and pagination',
   })
   @ApiResponse({
     status: HttpStatus.OK,
@@ -52,10 +55,29 @@ export class BrandsController {
   }
 
   @Public()
+  @Get('options')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get flat brand options for product forms and dropdowns',
+  })
+  @ApiQuery({ name: 'status', required: false, enum: ['active', 'inactive'] })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Brand options retrieved successfully',
+  })
+  async getOptions(
+    @Query('status') status?: BrandStatus,
+    @Query('search') search?: string,
+  ) {
+    return this.brandsService.findOptions(status, search);
+  }
+
+  @Public()
   @Get(':id')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get single brand by UUID or unique slug' })
-  @ApiParam({ name: 'id', description: 'Brand UUID or slug' })
+  @ApiOperation({ summary: 'Get single brand details by UUID' })
+  @ApiParam({ name: 'id', format: 'uuid', description: 'Brand UUID' })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Brand retrieved successfully',
@@ -64,8 +86,8 @@ export class BrandsController {
     status: HttpStatus.NOT_FOUND,
     description: 'Brand not found',
   })
-  async findOne(@Param('id') idOrSlug: string) {
-    return this.brandsService.findByIdOrSlug(idOrSlug);
+  async findOne(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.brandsService.findById(id);
   }
 
   @Post()
@@ -86,7 +108,7 @@ export class BrandsController {
   })
   @ApiResponse({
     status: HttpStatus.CONFLICT,
-    description: 'Brand name or slug already exists',
+    description: 'Brand name already exists',
   })
   @ApiResponse({
     status: HttpStatus.UNAUTHORIZED,
@@ -123,7 +145,7 @@ export class BrandsController {
   })
   @ApiResponse({
     status: HttpStatus.CONFLICT,
-    description: 'Brand name or slug uniqueness conflict',
+    description: 'Brand name uniqueness conflict',
   })
   @ApiResponse({
     status: HttpStatus.UNAUTHORIZED,
@@ -156,6 +178,10 @@ export class BrandsController {
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'Brand not found',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Brand is referenced by existing products',
   })
   @ApiResponse({
     status: HttpStatus.UNAUTHORIZED,

@@ -1,0 +1,41 @@
+import { relations } from 'drizzle-orm';
+import { index, pgEnum, pgTable, uuid } from 'drizzle-orm/pg-core';
+import { collectionProducts } from './collection-products.schema.js';
+
+export const collectionProductSourceTypeEnum = pgEnum(
+  'collection_product_source_type',
+  ['MANUAL', 'CONDITION','COLLECTION'],
+);
+
+export const collectionProductSources = pgTable(
+  'collection_product_sources',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    collectionProductId: uuid('collection_product_id')
+      .notNull()
+      .references(() => collectionProducts.id, { onDelete: 'cascade' }),
+    sourceType: collectionProductSourceTypeEnum('source_type').notNull(),
+  },
+  (t) => [
+    index('collection_product_sources_collection_product_id_idx').on(
+      t.collectionProductId,
+    ),
+  ],
+);
+
+export const collectionProductSourcesRelations = relations(
+  collectionProductSources,
+  ({ one }) => ({
+    collectionProduct: one(collectionProducts, {
+      fields: [collectionProductSources.collectionProductId],
+      references: [collectionProducts.id],
+    }),
+  }),
+);
+
+export type CollectionProductSource =
+  typeof collectionProductSources.$inferSelect;
+export type NewCollectionProductSource =
+  typeof collectionProductSources.$inferInsert;
+export type CollectionProductSourceType =
+  (typeof collectionProductSourceTypeEnum.enumValues)[number];

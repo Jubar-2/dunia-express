@@ -1,4 +1,11 @@
-import { index, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import {
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { createId } from '@paralleldrive/cuid2';
 import { users } from './users.schema.js';
 
@@ -8,7 +15,7 @@ export const auditLogs = pgTable(
     id: text('id')
       .primaryKey()
       .$defaultFn(() => createId()),
-    userId: text('user_id').references(() => users.id, {
+    userId: uuid('user_id').references(() => users.id, {
       onDelete: 'cascade',
     }),
     action: text('action').notNull(),

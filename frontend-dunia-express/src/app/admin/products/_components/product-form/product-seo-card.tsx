@@ -11,9 +11,15 @@ export interface ProductSeoCardProps {
   seoTitle?: string;
   seoDescription?: string;
   seoHandle?: string;
+  ogTitle?: string;
+  ogDescription?: string;
+  ogImage?: string;
   onSeoTitleChange?: (val: string) => void;
   onSeoDescriptionChange?: (val: string) => void;
   onSeoHandleChange?: (val: string) => void;
+  onOgTitleChange?: (val: string) => void;
+  onOgDescriptionChange?: (val: string) => void;
+  onOgImageChange?: (val: string) => void;
 }
 
 export function ProductSeoCard({
@@ -22,22 +28,37 @@ export function ProductSeoCard({
   seoTitle: controlledSeoTitle,
   seoDescription: controlledSeoDescription,
   seoHandle: controlledSeoHandle,
+  ogTitle: controlledOgTitle,
+  ogDescription: controlledOgDescription,
+  ogImage: controlledOgImage,
   onSeoTitleChange,
   onSeoDescriptionChange,
   onSeoHandleChange,
+  onOgTitleChange,
+  onOgDescriptionChange,
+  onOgImageChange,
 }: ProductSeoCardProps) {
   const [isEditing, setIsEditing] = React.useState(false);
   const [internalSeoTitle, setInternalSeoTitle] = React.useState("");
   const [internalSeoDescription, setInternalSeoDescription] = React.useState("");
   const [internalSeoHandle, setInternalSeoHandle] = React.useState("");
+  const [internalOgTitle, setInternalOgTitle] = React.useState("");
+  const [internalOgDescription, setInternalOgDescription] = React.useState("");
+  const [internalOgImage, setInternalOgImage] = React.useState("");
 
   const seoTitle = controlledSeoTitle ?? internalSeoTitle;
   const seoDescription = controlledSeoDescription ?? internalSeoDescription;
   const seoHandle = controlledSeoHandle ?? internalSeoHandle;
+  const ogTitle = controlledOgTitle ?? internalOgTitle;
+  const ogDescription = controlledOgDescription ?? internalOgDescription;
+  const ogImage = controlledOgImage ?? internalOgImage;
 
   const setSeoTitle = onSeoTitleChange ?? setInternalSeoTitle;
   const setSeoDescription = onSeoDescriptionChange ?? setInternalSeoDescription;
   const setSeoHandle = onSeoHandleChange ?? setInternalSeoHandle;
+  const setOgTitle = onOgTitleChange ?? setInternalOgTitle;
+  const setOgDescription = onOgDescriptionChange ?? setInternalOgDescription;
+  const setOgImage = onOgImageChange ?? setInternalOgImage;
 
   const cleanDescription = (productDescription || "")
     .replace(/<[^>]*>?/gm, "")
@@ -117,6 +138,32 @@ export function ProductSeoCard({
                 className="rounded-l-none border-neutral-300"
               />
             </div>
+          </FormField>
+          <FormField label="Open Graph title">
+            <Input
+              value={ogTitle}
+              onChange={(e) => setOgTitle(e.target.value)}
+              placeholder={productTitle || "Product title"}
+              className="border-neutral-300"
+            />
+          </FormField>
+          <FormField label="Open Graph description">
+            <Textarea
+              value={ogDescription}
+              onChange={(e) => setOgDescription(e.target.value)}
+              placeholder={cleanDescription || "Product description"}
+              rows={3}
+              className="border-neutral-300"
+            />
+          </FormField>
+          <FormField label="Open Graph image URL">
+            <Input
+              type="url"
+              value={ogImage}
+              onChange={(e) => setOgImage(e.target.value)}
+              placeholder="https://example.com/product-image.jpg"
+              className="border-neutral-300"
+            />
           </FormField>
         </div>
       )}

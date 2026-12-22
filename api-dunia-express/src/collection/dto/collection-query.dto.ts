@@ -1,6 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import {
+  collectionStatusEnum,
+  type CollectionStatus,
+} from '../../database/schema/collections.schema.js';
 
 export class CollectionQueryDto {
   @ApiPropertyOptional({
@@ -35,11 +39,14 @@ export class CollectionQueryDto {
   search?: string;
 
   @ApiPropertyOptional({
+    enum: collectionStatusEnum.enumValues,
     example: 'ACTIVE',
     description: 'Filter collections by publication status',
   })
   @IsOptional()
-  @IsString()
-  status?: string;
+  @IsEnum(collectionStatusEnum.enumValues, {
+    message: 'status must be ACTIVE, DRAFT, or ARCHIVED',
+  })
+  status?: CollectionStatus;
 }
 

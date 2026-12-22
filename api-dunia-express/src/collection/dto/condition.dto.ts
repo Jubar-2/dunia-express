@@ -29,6 +29,5 @@ export class ConditionDto {
     example: 'iPhone 15',
   })
   @IsString()
-  @IsNotEmpty()
   value: string;
 }

@@ -23,10 +23,12 @@ export class SessionsService {
     tokenFamilyId: string,
     expiresAt: Date,
     metadata?: { ipAddress?: string; userAgent?: string; deviceName?: string },
+    sessionId?: string,
   ): Promise<RefreshSession> {
     const tokenHash = this.hashToken(rawToken);
 
     return this.sessionsRepository.createSession({
+      ...(sessionId ? { id: sessionId } : {}),
       userId,
       tokenHash,
       tokenFamilyId,
@@ -91,10 +93,12 @@ export class SessionsService {
     tokenFamilyId: string,
     expiresAt: Date,
     metadata?: { ipAddress?: string; userAgent?: string; deviceName?: string },
+    newSessionId?: string,
   ): Promise<RefreshSession> {
     const newTokenHash = this.hashToken(newRawToken);
 
     const rotationData: CreateSessionParams = {
+      ...(newSessionId ? { id: newSessionId } : {}),
       userId,
       tokenHash: newTokenHash,
       tokenFamilyId,
@@ -123,6 +127,31 @@ export class SessionsService {
 
   async revokeSession(sessionId: string): Promise<boolean> {
     return this.sessionsRepository.revokeSession(sessionId);
+  }
+
+  async revokeVerifiedSession(
+    sessionId: string,
+    rawToken: string,
+  ): Promise<boolean> {
+    const session = await this.sessionsRepository.findById(sessionId);
+    if (!session) {
+      throw new UnauthorizedException('Session not found');
+    }
+
+    const computedHash = this.hashToken(rawToken);
+    const hashesMatch = crypto.timingSafeEqual(
+      Buffer.from(computedHash, 'hex'),
+      Buffer.from(session.tokenHash, 'hex'),
+    );
+    if (!hashesMatch) {
+      throw new UnauthorizedException('Invalid refresh token credential');
+    }
+
+    if (session.revokedAt) {
+      return true;
+    }
+
+    return this.sessionsRepository.revokeSession(session.id);
   }
 
   async revokeAllUserSessions(userId: string): Promise<number> {

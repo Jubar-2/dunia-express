@@ -1,16 +1,46 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
+  IsEnum,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import {
+  collectionStatusEnum,
+  type CollectionStatus,
+} from '../../database/schema/collections.schema.js';
 import { CreateCollectionRuleDto } from './collectionRule.dto.js';
 
 export class CreateCollectionDto {
+  @ApiPropertyOptional({ type: [String], description: 'Product IDs to associate with the collection' })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  productIds?: string[];
+
+  @ApiPropertyOptional({ type: [String], description: 'Variant IDs to manually associate with the collection' })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  variantIds?: string[];
+
+  @ApiPropertyOptional({ type: [String], description: 'Existing collections to include as sources' })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  collectionIds?: string[];
+
+  @ApiPropertyOptional({ type: [String], description: 'Existing collections to exclude from automatic membership' })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  excludedCollectionIds?: string[];
+
   @ApiProperty({
     example: 'Summer Electronics',
     description: 'Collection title',
@@ -38,13 +68,16 @@ export class CreateCollectionDto {
   thumbnail?: string;
 
   @ApiPropertyOptional({
-    example: 'DRAFT',
+    enum: collectionStatusEnum.enumValues,
+    example: 'ACTIVE',
     description: 'Collection publication status',
-    default: 'DRAFT',
+    default: 'ACTIVE',
   })
   @IsOptional()
-  @IsString()
-  status?: string;
+  @IsEnum(collectionStatusEnum.enumValues, {
+    message: 'status must be ACTIVE, DRAFT, or ARCHIVED',
+  })
+  status?: CollectionStatus;
 
   @ApiPropertyOptional({
     type: () => [CreateCollectionRuleDto],

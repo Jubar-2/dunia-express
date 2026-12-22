@@ -1,17 +1,24 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
-  IsBoolean,
+  IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
   Max,
   Min,
 } from 'class-validator';
+import {
+  brandFeaturedEnum,
+  brandStatusEnum,
+  type BrandFeatured,
+  type BrandStatus,
+} from '../../database/schema/brand.schema.js';
 
 export class QueryBrandDto {
   @ApiPropertyOptional({
-    description: 'Search filter matching brand name or description',
+    description: 'Search filter matching brand name',
     example: 'apple',
   })
   @IsOptional()
@@ -19,17 +26,24 @@ export class QueryBrandDto {
   search?: string;
 
   @ApiPropertyOptional({
-    description: 'Filter brands by active status (true or false)',
-    example: true,
+    enum: brandStatusEnum.enumValues,
+    description: 'Filter brands by status (active or inactive)',
   })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => {
-    if (value === 'true' || value === true) return true;
-    if (value === 'false' || value === false) return false;
-    return undefined;
+  @IsEnum(brandStatusEnum.enumValues, {
+    message: 'status must be either active or inactive',
   })
-  @IsBoolean()
-  isActive?: boolean;
+  status?: BrandStatus;
+
+  @ApiPropertyOptional({
+    enum: brandFeaturedEnum.enumValues,
+    description: 'Filter brands by featured status (featured or standard)',
+  })
+  @IsOptional()
+  @IsEnum(brandFeaturedEnum.enumValues, {
+    message: 'featured must be either featured or standard',
+  })
+  featured?: BrandFeatured;
 
   @ApiPropertyOptional({
     description: 'Page number for pagination',
@@ -54,4 +68,22 @@ export class QueryBrandDto {
   @Min(1)
   @Max(100)
   limit?: number = 10;
+
+  @ApiPropertyOptional({
+    enum: ['name', 'status', 'featured', 'createdAt', 'updatedAt', 'productsCount'],
+    default: 'name',
+    description: 'Field to sort by',
+  })
+  @IsOptional()
+  @IsIn(['name', 'status', 'featured', 'createdAt', 'updatedAt', 'productsCount'])
+  sortBy?: 'name' | 'status' | 'featured' | 'createdAt' | 'updatedAt' | 'productsCount';
+
+  @ApiPropertyOptional({
+    enum: ['asc', 'desc'],
+    default: 'asc',
+    description: 'Sort order',
+  })
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  sortOrder?: 'asc' | 'desc';
 }

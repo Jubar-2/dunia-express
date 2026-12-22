@@ -14,6 +14,7 @@ import { ProductModule } from './product/product.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { BrandsModule } from './brands/brands.module.js';
 import { CollectionModule } from './collection/collection.module.js';
+import { ConditionsModule } from './conditions/conditions.module.js';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { CollectionModule } from './collection/collection.module.js';
     CategoriesModule,
     BrandsModule,
     CollectionModule,
+    ConditionsModule,
   ],
   controllers: [AppController, ServiceController],
   providers: [AppService],

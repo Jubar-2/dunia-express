@@ -44,13 +44,30 @@ export class CategoriesController {
   @Public()
   @Get()
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'List all categories' })
+  @ApiOperation({
+    summary:
+      'List categories (supports search, parentId, sorting, and pagination)',
+  })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Categories retrieved successfully',
   })
   async findAll(@Query() query?: QueryCategoryDto) {
     return this.categoriesService.findAll(query);
+  }
+
+  @Public()
+  @Get('options')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get flat category options for product forms and filters',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Category options retrieved successfully',
+  })
+  async getOptions(@Query('search') search?: string) {
+    return this.categoriesService.findOptions(search);
   }
 
   @Public()

@@ -2,9 +2,11 @@ import {
   type AnyPgColumn,
   check,
   index,
+  integer,
   pgTable,
   text,
   uuid,
+  varchar,
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
 import {
@@ -17,14 +19,21 @@ export const categories = pgTable(
   'categories',
   {
     id: uuid('id').defaultRandom().primaryKey(),
+    title: varchar('title', { length: 255 }).notNull().default(''),
     image: text('image'),
     color: text('color'),
     parentId: uuid('parent_id').references((): AnyPgColumn => categories.id, {
       onDelete: 'set null',
     }),
+    layer: integer('layer').notNull().default(0),
+    metaTitle: varchar('meta_title', { length: 255 }),
+    metaDescription: text('meta_description'),
+    metaKeywords: text('meta_keywords'),
   },
   (t) => [
     index('categories_parent_id_idx').on(t.parentId),
+    index('categories_title_idx').on(t.title),
+    index('categories_layer_idx').on(t.layer),
     check('categories_no_self_reference_check', sql`${t.id} <> ${t.parentId}`),
   ],
 );

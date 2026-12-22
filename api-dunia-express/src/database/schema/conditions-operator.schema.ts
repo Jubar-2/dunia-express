@@ -1,6 +1,7 @@
 import { index, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 import { conditions } from './conditions.schema.js';
+import { conditionsAttributesOperator } from './conditions-attributes-operator.schema.js';
 
 export const conditionsOperator = pgTable(
   'conditions_operator',
@@ -24,6 +25,7 @@ export const conditionsOperatorRelations = relations(
   conditionsOperator,
   ({ many }) => ({
     conditions: many(conditions),
+    attributes: many(conditionsAttributesOperator),
   }),
 );
 

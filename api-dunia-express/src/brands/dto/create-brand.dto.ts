@@ -1,62 +1,75 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
 import {
-  IsBoolean,
+  IsEnum,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUrl,
   MaxLength,
-  MinLength,
+  ValidateIf,
 } from 'class-validator';
+import {
+  brandFeaturedEnum,
+  brandStatusEnum,
+  type BrandFeatured,
+  type BrandStatus,
+} from '../../database/schema/brand.schema.js';
 
 export class CreateBrandDto {
   @ApiProperty({
     example: 'Apple',
     description: 'Brand display name',
-    minLength: 2,
     maxLength: 255,
   })
   @IsString()
-  @IsNotEmpty()
-  @MinLength(2)
+  @IsNotEmpty({ message: 'Brand name is required' })
   @MaxLength(255)
   name: string;
 
-  @ApiProperty({
-    example: 'apple',
-    description: 'Unique URL slug for the brand',
-    minLength: 2,
-    maxLength: 255,
-  })
-  @IsString()
-  @IsNotEmpty()
-  @MinLength(2)
-  @MaxLength(255)
-  @Transform(({ value }: { value: string }) => value?.trim().toLowerCase())
-  slug: string;
-
   @ApiPropertyOptional({
-    example: 'https://example.com/apple-logo.png',
-    description: 'Optional URL to brand logo or image',
+    example: '/uploads/apple-logo.png',
+    description: 'Optional URL or path to brand logo',
+    nullable: true,
   })
   @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsString()
-  image?: string;
+  logo?: string | null;
 
   @ApiPropertyOptional({
-    example: 'Apple consumer electronics brand',
-    description: 'Optional detailed description of the brand',
+    example: 'https://www.apple.com',
+    description: 'Optional brand website URL',
+    nullable: true,
   })
   @IsOptional()
-  @IsString()
-  description?: string;
+  @ValidateIf(
+    (_, value) => value !== null && value !== undefined && value !== '',
+  )
+  @IsUrl(
+    { require_protocol: true },
+    { message: 'siteUrl must be a valid URL (including http:// or https://)' },
+  )
+  siteUrl?: string | null;
 
   @ApiPropertyOptional({
-    example: true,
-    default: true,
-    description: 'Indicates whether the brand is active',
+    enum: brandStatusEnum.enumValues,
+    default: 'active',
+    description: 'Brand status (active or inactive)',
   })
   @IsOptional()
-  @IsBoolean()
-  isActive?: boolean = true;
+  @IsEnum(brandStatusEnum.enumValues, {
+    message: 'status must be either active or inactive',
+  })
+  status?: BrandStatus;
+
+  @ApiPropertyOptional({
+    enum: brandFeaturedEnum.enumValues,
+    default: 'standard',
+    description: 'Brand featured flag (featured or standard)',
+  })
+  @IsOptional()
+  @IsEnum(brandFeaturedEnum.enumValues, {
+    message: 'featured must be either featured or standard',
+  })
+  featured?: BrandFeatured;
 }

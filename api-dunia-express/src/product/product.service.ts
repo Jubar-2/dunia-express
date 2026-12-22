@@ -45,6 +45,19 @@ export class ProductService {
     };
   }
 
+  async findTags(search?: string) {
+    return this.productRepository.findTags(search);
+  }
+
+  async createTag(value: string) {
+    const trimmed = value.trim();
+    if (!trimmed) throw new BadRequestException('Tag value cannot be empty');
+    if (trimmed.length > 255) {
+      throw new BadRequestException('Tag value must be 255 characters or fewer');
+    }
+    return this.productRepository.findOrCreateTag(trimmed);
+  }
+
   async findById(id: string): Promise<ProductDetail> {
     const product = await this.productRepository.findById(id);
     if (!product) {
@@ -75,6 +88,30 @@ export class ProductService {
     if (!userId) {
       throw new BadRequestException('Authenticated user ID is required');
     }
+    const defaultPrice = dto.price ?? dto.regularPrice;
+    if ((!dto.variants || dto.variants.length === 0) && defaultPrice === undefined) {
+      throw new BadRequestException(
+        'A price is required when creating a product without variants',
+      );
+    }
+    if (
+      dto.compareAtPrice !== undefined &&
+      defaultPrice !== undefined &&
+      dto.compareAtPrice < defaultPrice
+    ) {
+      throw new BadRequestException(
+        'Compare-at price must be greater than or equal to the selling price',
+      );
+    }
+    if (
+      dto.offerPrice !== undefined &&
+      dto.regularPrice !== undefined &&
+      dto.offerPrice > dto.regularPrice
+    ) {
+      throw new BadRequestException(
+        'Offer price must not exceed the regular price',
+      );
+    }
     let slug = dto.slug?.trim().toLowerCase();
 
     if (!slug) {
@@ -94,10 +131,21 @@ export class ProductService {
       }
     }
 
-    
-
     if (dto.variants && dto.variants.length > 0) {
-      const skus = dto.variants.map((v) => v.sku.trim().toUpperCase());
+      if (
+        dto.variants.some(
+          (variant) =>
+            variant.compareAtPrice != null &&
+            variant.compareAtPrice < variant.price,
+        )
+      ) {
+        throw new BadRequestException(
+          'Variant compare-at price must be greater than or equal to its selling price',
+        );
+      }
+      const skus = dto.variants
+        .map((v) => v.sku?.trim().toUpperCase())
+        .filter((sku): sku is string => Boolean(sku));
       const uniqueSkus = new Set(skus);
       if (uniqueSkus.size !== skus.length) {
         throw new BadRequestException(
@@ -154,9 +202,22 @@ export class ProductService {
       ogImage: dto.ogImage || null,
     };
 
+    const variantsToCreate =
+      dto.variants && dto.variants.length > 0
+        ? dto.variants
+        : [
+            {
+              sku: dto.sku?.trim() || null,
+              price: defaultPrice ?? 0,
+              compareAtPrice: dto.compareAtPrice ?? dto.offerPrice,
+              quantity: 0,
+              taxAmount: 0,
+            },
+          ];
+
     return this.productRepository.create(
       productData,
-      dto.variants,
+      variantsToCreate,
       dto.images,
       dto.categoryId,
       dto.collectionIds,
@@ -180,10 +241,21 @@ export class ProductService {
       }
     }
 
-  
-
     if (dto.variants && dto.variants.length > 0) {
-      const skus = dto.variants.map((v) => v.sku.trim().toUpperCase());
+      if (
+        dto.variants.some(
+          (variant) =>
+            variant.compareAtPrice != null &&
+            variant.compareAtPrice < variant.price,
+        )
+      ) {
+        throw new BadRequestException(
+          'Variant compare-at price must be greater than or equal to its selling price',
+        );
+      }
+      const skus = dto.variants
+        .map((v) => v.sku?.trim().toUpperCase())
+        .filter((sku): sku is string => Boolean(sku));
       const uniqueSkus = new Set(skus);
       if (uniqueSkus.size !== skus.length) {
         throw new BadRequestException(
@@ -196,6 +268,17 @@ export class ProductService {
       const brand = await this.productRepository.findBrandById(dto.brandId);
       if (!brand) {
         throw new NotFoundException(`Brand with ID '${dto.brandId}' not found`);
+      }
+    }
+
+    if (dto.categoryId) {
+      const category = await this.productRepository.findCategoryById(
+        dto.categoryId,
+      );
+      if (!category) {
+        throw new NotFoundException(
+          `Category with ID '${dto.categoryId}' not found`,
+        );
       }
     }
 
@@ -215,7 +298,7 @@ export class ProductService {
     const updateData: Partial<NewProduct> = {};
     if (dto.title !== undefined) updateData.title = dto.title.trim();
     if (slug !== undefined) updateData.slug = slug;
-    if (dto.description !== undefined) updateData.description = dto.description;   
+    if (dto.description !== undefined) updateData.description = dto.description;
     if (dto.status !== undefined) updateData.status = dto.status;
     if (dto.productType !== undefined) updateData.productType = dto.productType;
     if (dto.brandId !== undefined) updateData.brandId = dto.brandId || null;
@@ -238,6 +321,8 @@ export class ProductService {
       dto.variants,
       dto.images,
       dto.tags,
+      dto.categoryId,
+      dto.collectionIds,
     );
 
     if (!updated) {

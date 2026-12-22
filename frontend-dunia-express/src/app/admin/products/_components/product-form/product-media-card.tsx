@@ -7,6 +7,7 @@ export interface ProductMediaCardProps {
   onUpload?: (files: FileList) => void;
   onRemoveItem?: (id: string) => void;
   onSelectExisting?: () => void;
+  accept?: string;
 }
 
 export function ProductMediaCard({
@@ -14,6 +15,7 @@ export function ProductMediaCard({
   onUpload,
   onRemoveItem,
   onSelectExisting,
+  accept,
 }: ProductMediaCardProps) {
   return (
     <AdminCard title="Media">
@@ -22,6 +24,7 @@ export function ProductMediaCard({
         onUpload={onUpload}
         onRemoveItem={onRemoveItem}
         onSelectExisting={onSelectExisting}
+        accept={accept}
       />
     </AdminCard>
   );

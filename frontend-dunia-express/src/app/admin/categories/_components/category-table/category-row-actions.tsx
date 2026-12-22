@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { MoreHorizontal, Pencil, Eye, Copy, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { MoreHorizontal, Pencil, Eye, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -14,7 +15,7 @@ import type { Category } from "../../_types/category.types";
 export interface CategoryRowActionsProps {
   category: Category;
   onEdit: (category: Category) => void;
-  onDelete: (categoryId: string) => void;
+  onDelete: (category: Category) => void;
 }
 
 export function CategoryRowActions({
@@ -36,29 +37,23 @@ export function CategoryRowActions({
           className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] cursor-pointer"
         >
           <Pencil className="h-3.5 w-3.5 text-neutral-500" />
-          <span>Quick edit</span>
+          <span>Edit category</span>
         </DropdownMenuItem>
 
-        <DropdownMenuItem
-          onClick={() => alert(`View products in ${category.name}`)}
-          className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] cursor-pointer"
-        >
-          <Eye className="h-3.5 w-3.5 text-neutral-500" />
-          <span>View products ({category.productsCount})</span>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem
-          onClick={() => alert(`Duplicate ${category.name}`)}
-          className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] cursor-pointer"
-        >
-          <Copy className="h-3.5 w-3.5 text-neutral-500" />
-          <span>Duplicate</span>
+        <DropdownMenuItem className="p-0">
+          <Link
+            href="/admin/products"
+            className="flex w-full items-center gap-2 px-2.5 py-1.5 text-[12px] cursor-pointer"
+          >
+            <Eye className="h-3.5 w-3.5 text-neutral-500" />
+            <span>View products ({category.productsCount})</span>
+          </Link>
         </DropdownMenuItem>
 
         <DropdownMenuSeparator className="my-1" />
 
         <DropdownMenuItem
-          onClick={() => onDelete(category.id)}
+          onClick={() => onDelete(category)}
           className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] text-rose-600 focus:text-rose-600 cursor-pointer"
         >
           <Trash2 className="h-3.5 w-3.5 text-rose-600" />
