@@ -47,3 +47,7 @@ export * from './discount-eligibility.schema.js';
 export * from './discount-eligible-segments.schema.js';
 export * from './discount-eligible-customers.schema.js';
 export * from './discount-redemptions.schema.js';
+export * from './orders.schema.js';
+export * from './order-items.schema.js';
+export * from './order-status.schema.js';
+export * from './order-track.schema.js';

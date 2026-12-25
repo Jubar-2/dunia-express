@@ -165,6 +165,7 @@ export async function apiRequest<T>(
     try {
       const res = await fetch(url, {
         ...rest,
+        cache: rest.cache ?? "no-store",
         headers,
         credentials: "include",
         body:
