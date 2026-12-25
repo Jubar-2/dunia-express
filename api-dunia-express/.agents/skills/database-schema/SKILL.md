@@ -1,4 +1,3 @@
-
 ---
 name: database-schema
 description: Create and update database schemas using NestJS, Drizzle ORM, and PostgreSQL.
