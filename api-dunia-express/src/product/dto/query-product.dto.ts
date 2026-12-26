@@ -27,13 +27,21 @@ export class QueryProductDto {
   @Min(1)
   page?: number = 1;
 
-  @ApiPropertyOptional({ example: 10, default: 10, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({ example: 20, default: 20, minimum: 1, maximum: 100 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(100)
-  limit?: number = 10;
+  limit?: number = 20;
+
+  @ApiPropertyOptional({
+    example: 'eyJjcmVhdGVkQXQiOiIyMDI2LTEyLTI2VDE2OjAwOjAwLjAwMFoiLCJpZCI6IjEyMyJ9',
+    description: 'Opaque cursor for cursor-based pagination',
+  })
+  @IsOptional()
+  @IsString()
+  cursor?: string;
 
   @ApiPropertyOptional({
     example: 'sneakers',
@@ -62,6 +70,11 @@ export class QueryProductDto {
   @IsOptional()
   @IsUUID('4')
   brandId?: string;
+
+  @ApiPropertyOptional({ example: 'c66922b9-e4a8-4ce6-9922-a9b0c74f518a' })
+  @IsOptional()
+  @IsUUID('4')
+  categoryId?: string;
 
   @ApiPropertyOptional({
     example: 'createdAt',

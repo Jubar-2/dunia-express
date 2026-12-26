@@ -5,7 +5,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { collections } from './collections.schema.js';
 import { productVariants } from './product-variants.schema.js';
 import { collectionProductSourceTypeEnum } from './collection-product-sources.schema.js';

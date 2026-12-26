@@ -172,7 +172,7 @@ export function TableColumnSettings({
   const activeSortOption = React.useMemo(() => {
     if (!activeSort?.field || !sortOptions?.length) return null;
     return sortOptions.find((opt) => opt.value === activeSort.field);
-  }, [activeSort?.field, sortOptions]);
+  }, [activeSort, sortOptions]);
 
   const hasSort = Boolean(sortOptions && sortOptions.length > 0);
   const visibleCount = visibleColumns.length;
@@ -180,26 +180,28 @@ export function TableColumnSettings({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        {trigger ? (
-          trigger
-        ) : (
-          <Button
-            type="button"
-            variant={triggerVariant}
-            size={triggerSize}
-            aria-label="Table column and sort settings"
-            className={cn(
-              "h-8 gap-1.5 border-neutral-200 bg-white px-2.5 text-xs font-medium text-neutral-700 shadow-none hover:bg-neutral-100/80 hover:text-neutral-900 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-neutral-900",
-              !triggerLabel && "w-8 px-0",
-              triggerClassName
-            )}
-          >
-            <Columns3 className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
-            {/* {triggerLabel && <span>{triggerLabel}</span>} */}
-          </Button>
-        )}
-      </DropdownMenuTrigger>
+      <DropdownMenuTrigger
+        render={
+          React.isValidElement(trigger) ? (
+            trigger
+          ) : (
+            <Button
+              type="button"
+              variant={triggerVariant}
+              size={triggerSize}
+              aria-label="Table column and sort settings"
+              className={cn(
+                "h-8 gap-1.5 border-neutral-200 bg-white px-2.5 text-xs font-medium text-neutral-700 shadow-none hover:bg-neutral-100/80 hover:text-neutral-900 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-neutral-900",
+                !triggerLabel && "w-8 px-0",
+                triggerClassName
+              )}
+            >
+              <Columns3 className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
+              {/* {triggerLabel && <span>{triggerLabel}</span>} */}
+            </Button>
+          )
+        }
+      />
 
       <DropdownMenuContent
         align={align}
@@ -221,7 +223,7 @@ export function TableColumnSettings({
                 <span className="flex items-center gap-1 text-[11px] font-normal text-neutral-500">
                   {activeSortOption ? (
                     <>
-                      <span className="max-w-[80px] truncate">
+                      <span className="max-w-20 truncate">
                         {activeSortOption.label}
                       </span>
                       {activeSort?.order === "desc" ? (
@@ -359,7 +361,7 @@ export function TableColumnSettings({
                           : "border-neutral-300 bg-transparent text-transparent dark:border-neutral-700"
                       )}
                     >
-                      <Check className="h-3 w-3 stroke-[3]" />
+                      <Check className="h-3 w-3 stroke-3" />
                     </span>
                   ) : (
                     <span

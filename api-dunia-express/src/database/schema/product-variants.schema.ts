@@ -6,7 +6,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { products } from './products.schema.js';
 import { productVariantAttributeValues } from './product-variant-attribute-values.schema.js';
 import { price } from './price.schema.js';

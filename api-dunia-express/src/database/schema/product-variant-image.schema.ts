@@ -1,5 +1,5 @@
 import { pgTable, text, uuid, varchar } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { productVariants } from './product-variants.schema.js';
 
 export const productVariantImage = pgTable('product_variant_image', {

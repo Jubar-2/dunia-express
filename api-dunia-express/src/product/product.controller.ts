@@ -16,10 +16,15 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
-import { mkdirSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { memoryStorage } from 'multer';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import {
+  getCanonicalImageExtension,
+  isAllowedImageExtensionForMime,
+  validateUploadedImageFile,
+} from './product-upload.util.js';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -59,6 +64,20 @@ export class ProductController {
   })
   async findAll(@Query() query: QueryProductDto) {
     return this.productService.findAll(query);
+  }
+
+  @Public()
+  @Get('cursor')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List products using high-performance cursor-based pagination',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Products retrieved successfully with cursor pagination',
+  })
+  async findAllCursor(@Query() query: QueryProductDto) {
+    return this.productService.findAllCursor(query);
   }
 
   @Public()
@@ -117,22 +136,15 @@ export class ProductController {
   })
   @UseInterceptors(
     FilesInterceptor('files', 10, {
-      storage: diskStorage({
-        destination: (_req, _file, cb) => {
-          const uploadDir = join(process.cwd(), 'uploads', 'products');
-          mkdirSync(uploadDir, { recursive: true });
-          cb(null, uploadDir);
-        },
-        filename: (_req, file, cb) => {
-          const ext = extname(file.originalname || '').toLowerCase() || '.jpg';
-          cb(null, `${randomUUID()}${ext}`);
-        },
-      }),
+      storage: memoryStorage(),
       fileFilter: (_req, file, cb) => {
-        if (!/^image\/(jpeg|jpg|png|webp|gif|avif)$/.test(file.mimetype)) {
+        if (
+          !getCanonicalImageExtension(file.mimetype) ||
+          !isAllowedImageExtensionForMime(file.originalname, file.mimetype)
+        ) {
           return cb(
             new BadRequestException(
-              'Only image files (jpeg, jpg, png, webp, gif, avif) are allowed',
+              'Only image files (jpeg, jpg, png, webp, gif, avif) with matching extensions are allowed',
             ),
             false,
           );
@@ -140,6 +152,7 @@ export class ProductController {
         cb(null, true);
       },
       limits: {
+        files: 10,
         fileSize: 5 * 1024 * 1024, // 5MB per file
       },
     }),
@@ -147,23 +160,41 @@ export class ProductController {
   uploadImages(
     @UploadedFiles()
     files: Array<{
-      filename: string;
+      filename?: string;
       originalname: string;
       mimetype: string;
       size: number;
+      buffer?: Buffer;
     }>,
   ) {
     if (!files || files.length === 0) {
       throw new BadRequestException('At least one image file is required');
     }
 
-    return files.map((file) => ({
-      url: `/uploads/products/${file.filename}`,
-      filename: file.filename,
-      originalName: file.originalname,
-      mimetype: file.mimetype,
-      size: file.size,
-    }));
+    // Validate all files (MIME, extension, magic bytes) before writing any file to disk
+    const validated = files.map((file) => {
+      const safeExt = validateUploadedImageFile(file);
+      return {
+        file,
+        safeFilename: `${randomUUID()}${safeExt}`,
+      };
+    });
+
+    const uploadDir = join(process.cwd(), 'uploads', 'products');
+    mkdirSync(uploadDir, { recursive: true });
+
+    return validated.map(({ file, safeFilename }) => {
+      const targetPath = join(uploadDir, safeFilename);
+      writeFileSync(targetPath, file.buffer!, { flag: 'wx' });
+
+      return {
+        url: `/uploads/products/${safeFilename}`,
+        filename: safeFilename,
+        originalName: basename(file.originalname || safeFilename),
+        mimetype: file.mimetype.trim().toLowerCase(),
+        size: file.size,
+      };
+    });
   }
 
   @Post()

@@ -1,5 +1,5 @@
 import { numeric, pgEnum, pgTable, uuid } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { unitPrice } from './unit-price.schema.js';
 
 export const priceTypeEnum = pgEnum('price_type', ['PRODUCT', 'VARIANT']);

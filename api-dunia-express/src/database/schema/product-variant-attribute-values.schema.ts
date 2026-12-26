@@ -1,5 +1,5 @@
 import { index, pgTable, unique, uuid } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { productVariants } from './product-variants.schema.js';
 import { variantAttributeValues } from './variant-attribute-values.schema.js';
 

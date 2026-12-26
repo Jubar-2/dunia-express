@@ -9,6 +9,7 @@ import {
   ProductTable,
 } from "./_components";
 import type { Product } from "./_types";
+import { resolveMediaUrl } from "@/lib/api-client";
 import { fetchProducts, type ApiProductDetail } from "./_api/products.api";
 
 function mapApiProductToRow(item: ApiProductDetail): Product {
@@ -20,6 +21,9 @@ function mapApiProductToRow(item: ApiProductDetail): Product {
       ? `${totalQty} in stock for ${variantCount} variant${variantCount > 1 ? "s" : ""}`
       : "No variants";
 
+  const mainImage =
+    item.images?.find((img) => img.isThumbnail) ?? item.images?.[0] ?? null;
+
   return {
     id: item.id,
     title: item.title,
@@ -30,6 +34,8 @@ function mapApiProductToRow(item: ApiProductDetail): Product {
     productType: item.productType,
     vendor: item.brand?.name || "—",
     swatch: "bg-neutral-100",
+    image: mainImage?.url ? resolveMediaUrl(mainImage.url) : null,
+    imageAlt: mainImage?.altText || item.title,
   };
 }
 

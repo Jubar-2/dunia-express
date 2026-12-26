@@ -1,5 +1,5 @@
 import { index, pgTable, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { collections } from './collections.schema.js';
 import { products } from './products.schema.js';
 import { collectionProductSources } from './collection-product-sources.schema.js';

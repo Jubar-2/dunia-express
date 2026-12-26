@@ -1,6 +1,8 @@
 export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
-).replace(/\/+$/, "");
+)
+  .replace(/\/+$/, "")
+  .replace(/\/api$/i, "");
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const AUTH_NO_REFRESH_PATHS = new Set([

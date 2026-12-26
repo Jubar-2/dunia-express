@@ -33,10 +33,19 @@ export function ProductTableRow({
         <div className="flex items-start gap-3">
           <div
             className={cn(
-              "h-9 w-9 shrink-0 rounded-md border border-neutral-200",
+              "h-9 w-9 shrink-0 overflow-hidden rounded-md border border-neutral-200",
               product.swatch
             )}
-          />
+          >
+            {product.image && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={product.image}
+                alt={product.imageAlt || product.title}
+                className="h-full w-full object-cover"
+              />
+            )}
+          </div>
           {product.id ? (
             <Link
               href={`/admin/products/${product.id}`}

@@ -18,6 +18,7 @@ import {
   sql,
   count,
 } from 'drizzle-orm';
+import { generateCursor } from 'drizzle-cursor';
 import { DRIZZLE, type DrizzleDB } from '../database/database.constants.js';
 import {
   brands,
@@ -313,20 +314,7 @@ export class ProductRepository {
     );
   }
 
-  async findAll(
-    query: QueryProductDto,
-    tx?: DrizzleDB,
-  ): Promise<{
-    items: ProductDetail[];
-    total: number;
-    page: number;
-    limit: number;
-  }> {
-    const client = tx ?? this.db;
-    const page = Math.max(1, Number(query.page) || 1);
-    const limit = Math.max(1, Math.min(100, Number(query.limit) || 10));
-    const offset = (page - 1) * limit;
-
+  private buildFilterConditions(query: QueryProductDto) {
     const conditions: any[] = [];
 
     if (query.status) {
@@ -345,68 +333,83 @@ export class ProductRepository {
       conditions.push(eq(products.brandId, query.brandId));
     }
 
+    if (query.categoryId) {
+      conditions.push(
+        sql`exists (select 1 from set_category sc where sc.product_id = ${products.id} and sc.category_id = ${query.categoryId})`,
+      );
+    }
+
     if (query.search && query.search.trim()) {
       const term = `%${query.search.trim()}%`;
-      const exactId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(query.search.trim())
-        ? eq(products.id, query.search.trim())
-        : undefined;
-      conditions.push(or(
-        ilike(products.title, term),
-        ilike(products.description, term),
-        sql`exists (select 1 from product_variants pv where pv.product_id = ${products.id} and pv.sku ilike ${term})`,
-        exactId,
-      ));
+      const exactId =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          query.search.trim(),
+        )
+          ? eq(products.id, query.search.trim())
+          : undefined;
+      conditions.push(
+        or(
+          ilike(products.title, term),
+          ilike(products.description, term),
+          sql`exists (select 1 from product_variants pv where pv.product_id = ${products.id} and pv.sku ilike ${term})`,
+          exactId,
+        ),
+      );
     }
 
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    return conditions;
+  }
 
-    // Count query
-    const [countResult] = await client
-      .select({ total: count() })
-      .from(products)
-      .where(whereClause);
+  private resolveSortConfig(query: QueryProductDto) {
+    const sortDirection: 'ASC' | 'DESC' =
+      query.sortOrder?.toLowerCase() === 'asc' ? 'ASC' : 'DESC';
 
-    const total = Number(countResult?.total || 0);
-
-    // Sorting
-    const sortOrder = query.sortOrder?.toLowerCase() === 'asc' ? asc : desc;
-    let orderColumn = products.createdAt;
     if (query.sortBy === 'title') {
-      orderColumn = products.title as any;
-    } else if (query.sortBy === 'regularPrice') {
-      orderColumn = products.createdAt;
-    } else if (query.sortBy === 'updatedAt') {
-      orderColumn = products.updatedAt as any;
-    } else if (query.sortBy === 'productType') {
-      orderColumn = products.productType as any;
+      return {
+        sortKey: 'title' as const,
+        sortColumn: products.title,
+        sortDirection,
+      };
     }
-
-    const productRows = await client
-      .select({
-        product: products,
-        brand: {
-          id: brands.id,
-          name: brands.name,
-          logo: brands.logo,
-          siteUrl: brands.siteUrl,
-          status: brands.status,
-          featured: brands.featured,
-        },
-      })
-      .from(products)
-      .leftJoin(brands, eq(products.brandId, brands.id))
-      .where(whereClause)
-      .orderBy(sortOrder(orderColumn))
-      .limit(limit)
-      .offset(offset);
-
-    if (productRows.length === 0) {
-      return { items: [], total, page, limit };
+    if (query.sortBy === 'updatedAt') {
+      return {
+        sortKey: 'updatedAt' as const,
+        sortColumn: products.updatedAt,
+        sortDirection,
+      };
     }
+    if (query.sortBy === 'productType') {
+      return {
+        sortKey: 'productType' as const,
+        sortColumn: products.productType,
+        sortDirection,
+      };
+    }
+    return {
+      sortKey: 'createdAt' as const,
+      sortColumn: products.createdAt,
+      sortDirection,
+    };
+  }
+
+  private async hydrateProducts(
+    productRows: Array<{
+      product: Product;
+      brand: {
+        id: string | null;
+        name: string | null;
+        logo: string | null;
+        siteUrl: string | null;
+        status: Brand['status'] | null;
+        featured: Brand['featured'] | null;
+      } | null;
+    }>,
+    client: DrizzleDB,
+  ): Promise<ProductDetail[]> {
+    if (productRows.length === 0) return [];
 
     const productIds = productRows.map((r) => r.product.id);
 
-    // Batch fetch variants, images, categories, and collections
     const allVariants = await client
       .select({
         variant: productVariants,
@@ -483,17 +486,139 @@ export class ProductRepository {
       collectionsByProductId.set(row.productId, list);
     }
 
-    const items: ProductDetail[] = productRows.map((row) => ({
+    return productRows.map((row) => ({
       ...row.product,
       brand: row.brand?.id
-        ? row.brand
+        ? (row.brand as NonNullable<ProductDetail['brand']>)
         : null,
       variants: variantsByProductId.get(row.product.id) || [],
       images: imagesByProductId.get(row.product.id) || [],
       category: categoryByProductId.get(row.product.id) || null,
       collections: collectionsByProductId.get(row.product.id) || [],
     }));
+  }
 
+  async findAllCursor(
+    query: QueryProductDto,
+    tx?: DrizzleDB,
+  ): Promise<{
+    items: ProductDetail[];
+    limit: number;
+    hasNextPage: boolean;
+    nextCursor: string | null;
+  }> {
+    const client = tx ?? this.db;
+    const limit = Math.max(1, Math.min(100, Number(query.limit) || 20));
+    const { sortKey, sortColumn, sortDirection } = this.resolveSortConfig(query);
+
+    const productCursor = generateCursor({
+      cursors: [
+        {
+          order: sortDirection,
+          key: sortKey,
+          schema: sortColumn,
+        },
+      ],
+      primaryCursor: {
+        order: sortDirection,
+        key: 'id',
+        schema: products.id,
+      },
+    });
+
+    const conditions = this.buildFilterConditions(query);
+    if (query.cursor && query.cursor.trim()) {
+      const cursorWhere = productCursor.where(query.cursor.trim());
+      if (cursorWhere) {
+        conditions.push(cursorWhere as unknown as ReturnType<typeof eq>);
+      }
+    }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const productRows = await client
+      .select({
+        product: products,
+        brand: {
+          id: brands.id,
+          name: brands.name,
+          logo: brands.logo,
+          siteUrl: brands.siteUrl,
+          status: brands.status,
+          featured: brands.featured,
+        },
+      })
+      .from(products)
+      .leftJoin(brands, eq(products.brandId, brands.id))
+      .where(whereClause)
+      .orderBy(...(productCursor.orderBy as unknown as ReturnType<typeof asc>[]))
+      .limit(limit + 1);
+
+    const hasNextPage = productRows.length > limit;
+    const pageRows = hasNextPage ? productRows.slice(0, limit) : productRows;
+
+    const lastRow = pageRows[pageRows.length - 1]?.product;
+    const nextCursor =
+      hasNextPage && lastRow
+        ? productCursor.serialize({
+            id: lastRow.id,
+            [sortKey]: lastRow[sortKey],
+          })
+        : null;
+
+    const items = await this.hydrateProducts(pageRows, client);
+    return { items, limit, hasNextPage, nextCursor };
+  }
+
+  async findAll(
+    query: QueryProductDto,
+    tx?: DrizzleDB,
+  ): Promise<{
+    items: ProductDetail[];
+    total: number;
+    page: number;
+    limit: number;
+  }> {
+    const client = tx ?? this.db;
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.max(1, Math.min(100, Number(query.limit) || 20));
+    const offset = (page - 1) * limit;
+
+    const conditions = this.buildFilterConditions(query);
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    // Count query
+    const [countResult] = await client
+      .select({ total: count() })
+      .from(products)
+      .where(whereClause);
+
+    const total = Number(countResult?.total || 0);
+
+    // Sorting with deterministic id tiebreaker
+    const { sortColumn, sortDirection } = this.resolveSortConfig(query);
+    const sortOrder = sortDirection === 'ASC' ? asc : desc;
+
+    const productRows = await client
+      .select({
+        product: products,
+        brand: {
+          id: brands.id,
+          name: brands.name,
+          logo: brands.logo,
+          siteUrl: brands.siteUrl,
+          status: brands.status,
+          featured: brands.featured,
+        },
+      })
+      .from(products)
+      .leftJoin(brands, eq(products.brandId, brands.id))
+      .where(whereClause)
+      .orderBy(sortOrder(sortColumn), sortOrder(products.id))
+      .limit(limit)
+      .offset(offset);
+
+    const items = await this.hydrateProducts(productRows, client);
     return { items, total, page, limit };
   }
 

@@ -31,6 +31,19 @@ const UUID_REGEX =
 export class ProductService {
   constructor(private readonly productRepository: ProductRepository) {}
 
+  async findAllCursor(query: QueryProductDto) {
+    const result = await this.productRepository.findAllCursor(query);
+    return {
+      success: true,
+      data: result.items,
+      meta: {
+        limit: result.limit,
+        hasNextPage: result.hasNextPage,
+        nextCursor: result.nextCursor,
+      },
+    };
+  }
+
   async findAll(query: QueryProductDto) {
     const result = await this.productRepository.findAll(query);
     const totalPages = Math.ceil(result.total / result.limit) || 1;
@@ -41,6 +54,8 @@ export class ProductService {
         page: result.page,
         limit: result.limit,
         totalPages,
+        hasNextPage: result.page < totalPages,
+        hasPreviousPage: result.page > 1,
       },
     };
   }

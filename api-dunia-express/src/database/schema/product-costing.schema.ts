@@ -1,5 +1,5 @@
 import { numeric, pgTable, uuid } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { price } from './price.schema.js';
 import { productVariants } from './product-variants.schema.js';
 

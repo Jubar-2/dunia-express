@@ -20,6 +20,7 @@ description: Create and update database schemas using NestJS, Drizzle ORM, and P
 - Define relations and foreign keys properly.
 - Use indexes for frequently queried columns.
 - Follow the existing project schema conventions.
+- Every table primary key or id is unique, not null, and if id is integer then it is auto-incremented.
 
 ## Migration Rules
 - Do not modify schema unless explicitly requested.

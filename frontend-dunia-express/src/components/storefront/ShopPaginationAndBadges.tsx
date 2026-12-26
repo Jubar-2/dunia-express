@@ -138,8 +138,73 @@ export function TrustBadgesStrip({
   );
 }
 
-export function ShopPaginationAndBadges() {
-  const [currentPage, setCurrentPage] = useState<number>(1);
+import type { ProductsPaginationMeta } from "@/lib/products.api";
+
+function getPaginationItems(
+  currentPage: number,
+  totalPages: number
+): Array<number | "ellipsis"> {
+  const safeTotal = Math.max(1, totalPages);
+  if (safeTotal <= 7) {
+    return Array.from({ length: safeTotal }, (_, i) => i + 1);
+  }
+
+  const pages: Array<number | "ellipsis"> = [1];
+  const start = Math.max(2, currentPage - 1);
+  const end = Math.min(safeTotal - 1, currentPage + 1);
+
+  if (start > 2) {
+    pages.push("ellipsis");
+  }
+
+  for (let p = start; p <= end; p += 1) {
+    pages.push(p);
+  }
+
+  if (end < safeTotal - 1) {
+    pages.push("ellipsis");
+  }
+
+  pages.push(safeTotal);
+  return pages;
+}
+
+export interface ShopPaginationAndBadgesProps {
+  meta?: ProductsPaginationMeta;
+  isLoading?: boolean;
+  onPageChange?: (page: number) => void;
+}
+
+export function ShopPaginationAndBadges({
+  meta,
+  isLoading = false,
+  onPageChange,
+}: ShopPaginationAndBadgesProps = {}) {
+  const [localPage, setLocalPage] = useState<number>(1);
+
+  const isControlled = Boolean(meta && onPageChange);
+  const currentPage = isControlled ? meta!.page : localPage;
+  const totalPages = isControlled ? Math.max(1, meta!.totalPages) : TOTAL_PAGES;
+  const hasPreviousPage = isControlled
+    ? Boolean(meta!.hasPreviousPage) && currentPage > 1
+    : currentPage > 1;
+  const hasNextPage = isControlled
+    ? Boolean(meta!.hasNextPage) && currentPage < totalPages
+    : currentPage < totalPages;
+
+  const paginationItems = isControlled
+    ? getPaginationItems(currentPage, totalPages)
+    : [...PAGES];
+
+  const handleSelectPage = (page: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, page));
+    if (clamped === currentPage || isLoading) return;
+    if (isControlled) {
+      onPageChange!(clamped);
+    } else {
+      setLocalPage(clamped);
+    }
+  };
 
   return (
     <section
@@ -153,38 +218,51 @@ export function ShopPaginationAndBadges() {
       >
         <button
           type="button"
-          onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-          disabled={currentPage === 1}
+          onClick={() => handleSelectPage(currentPage - 1)}
+          disabled={!hasPreviousPage || isLoading}
           aria-label="Previous page"
           className="box-border inline-flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-[8px] border border-[#dedede] bg-white text-[#555555] transition-colors hover:border-[#d20808] hover:text-[#d20808] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-[#dedede] disabled:hover:text-[#555555]"
         >
           <PrevArrowIcon />
         </button>
 
-        {PAGES.map((page) => {
-          const isActive = currentPage === page;
+        {paginationItems.map((item, idx) => {
+          if (item === "ellipsis") {
+            return (
+              <span
+                key={`ellipsis-${idx}`}
+                aria-hidden="true"
+                className="inline-flex h-[44px] w-[28px] items-center justify-center font-sans text-[18px] text-[#666666]"
+              >
+                &hellip;
+              </span>
+            );
+          }
+
+          const isActive = currentPage === item;
           return (
             <button
-              key={page}
+              key={item}
               type="button"
-              onClick={() => setCurrentPage(page)}
-              aria-label={`Page ${page}`}
+              onClick={() => handleSelectPage(item)}
+              disabled={isLoading && !isActive}
+              aria-label={`Page ${item}`}
               aria-current={isActive ? "page" : undefined}
-              className={`box-border inline-flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-[8px] border font-sans text-[18px] font-medium leading-none transition-colors tabular-nums ${
+              className={`box-border inline-flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-[8px] border font-sans text-[18px] font-medium leading-none transition-colors tabular-nums disabled:cursor-not-allowed disabled:opacity-60 ${
                 isActive
                   ? "border-[#d20808] bg-[#d20808] text-white"
                   : "border-[#dedede] bg-white text-black hover:border-[#d20808] hover:text-[#d20808]"
               }`}
             >
-              {page}
+              {item}
             </button>
           );
         })}
 
         <button
           type="button"
-          onClick={() => setCurrentPage((page) => Math.min(TOTAL_PAGES, page + 1))}
-          disabled={currentPage === TOTAL_PAGES}
+          onClick={() => handleSelectPage(currentPage + 1)}
+          disabled={!hasNextPage || isLoading}
           aria-label="Next page"
           className="box-border inline-flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-[8px] border border-[#dedede] bg-white text-[#555555] transition-colors hover:border-[#d20808] hover:text-[#d20808] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-[#dedede] disabled:hover:text-[#555555]"
         >

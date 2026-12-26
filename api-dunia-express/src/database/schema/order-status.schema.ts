@@ -1,4 +1,4 @@
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { pgTable, uuid, varchar } from 'drizzle-orm/pg-core';
 import { orderTrack } from './order-track.schema.js';
 

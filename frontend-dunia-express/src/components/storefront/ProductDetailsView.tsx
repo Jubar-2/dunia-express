@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { AddToCartAnimation } from "./AddToCartAnimation";
 import { ProductInfoTabs } from "./ProductInfoTabs";
 import { ProductLifestyleAndRelated } from "./ProductLifestyleAndRelated";
 import { TrustBadgesStrip } from "./ShopPaginationAndBadges";
@@ -78,6 +79,7 @@ export function ProductDetailsView({
   );
   const [quantity, setQuantity] = useState(1);
   const [addedToCart, setAddedToCart] = useState(false);
+  const [animKey, setAnimKey] = useState(0);
 
   const selectedColor = product.colors.find((c) => c.id === selectedColorId);
   const activeImage =
@@ -102,6 +104,7 @@ export function ProductDetailsView({
   }
 
   function handleAddToCart() {
+    setAnimKey((k) => k + 1);
     setAddedToCart(true);
     window.setTimeout(() => setAddedToCart(false), 1600);
   }
@@ -402,22 +405,25 @@ export function ProductDetailsView({
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleAddToCart}
-              className="inline-flex h-[50px] w-full shrink-0 cursor-pointer items-center justify-center gap-[12px] rounded-[6px] bg-[#cf0908] px-[20px] font-sans text-[19px] font-bold leading-none text-white transition-opacity hover:opacity-95 sm:w-auto sm:flex-1 sm:text-[21px]"
-            >
-              <Image
-                src="/figma/duniya-vector-13.svg"
-                alt=""
-                width={26}
-                height={25}
-                unoptimized
-                aria-hidden="true"
-                className="h-[25px] w-[26px] shrink-0"
-              />
-              <span>{addedToCart ? "Added to Cart" : "Add to Cart"}</span>
-            </button>
+            <div className="relative w-full shrink-0 sm:w-auto sm:flex-1">
+              <AddToCartAnimation triggerKey={animKey} scale={1.15} />
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                className="inline-flex h-[50px] w-full cursor-pointer items-center justify-center gap-[12px] rounded-[6px] bg-[#cf0908] px-[20px] font-sans text-[19px] font-bold leading-none text-white transition-opacity hover:opacity-95 sm:text-[21px]"
+              >
+                <Image
+                  src="/figma/duniya-vector-13.svg"
+                  alt=""
+                  width={26}
+                  height={25}
+                  unoptimized
+                  aria-hidden="true"
+                  className="h-[25px] w-[26px] shrink-0"
+                />
+                <span>{addedToCart ? "Added to Cart" : "Add to Cart"}</span>
+              </button>
+            </div>
           </div>
 
           {/* Buy Now Button */}

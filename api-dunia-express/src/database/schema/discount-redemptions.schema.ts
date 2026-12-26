@@ -1,4 +1,4 @@
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { index, numeric, pgTable, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { discountCodes } from './discount-codes.schema.js';
 import { discountRedemptionStatusEnum } from './discount-enums.schema.js';

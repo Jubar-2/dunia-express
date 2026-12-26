@@ -7,7 +7,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { collections } from './collections.schema.js';
 import { conditions } from './conditions.schema.js';
 import { collectionRuleReferences } from './collection-rule-references.schema.js';

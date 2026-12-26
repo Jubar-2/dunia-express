@@ -11,9 +11,20 @@ import {
   DEV_DEFAULT_ORIGINS,
   parseAllowedOrigins,
 } from '../../auth/auth-cookie.util.js';
+import {
+  CUSTOMER_ACCESS_COOKIE,
+  CUSTOMER_REFRESH_COOKIE,
+} from '../../customer-auth/strategies/customer-jwt.strategy.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
-const CSRF_EXEMPT_PATHS = new Set(['/api/auth/login', '/api/auth/register']);
+const CSRF_EXEMPT_PATHS = new Set([
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/customer-auth/login',
+  '/api/customer-auth/register',
+  '/api/customer-auth/forgot-password',
+  '/api/customer-auth/reset-password',
+]);
 
 @Injectable()
 export class CsrfGuard implements CanActivate {
@@ -36,7 +47,10 @@ export class CsrfGuard implements CanActivate {
     }
 
     const hasAuthCookie = Boolean(
-      req.cookies?.accessToken || req.cookies?.refreshToken,
+      req.cookies?.accessToken ||
+        req.cookies?.refreshToken ||
+        req.cookies?.[CUSTOMER_ACCESS_COOKIE] ||
+        req.cookies?.[CUSTOMER_REFRESH_COOKIE],
     );
     const hasBearerHeader =
       typeof req.headers.authorization === 'string' &&
@@ -51,7 +65,9 @@ export class CsrfGuard implements CanActivate {
     const isCookieAuthEndpoint =
       path === '/api/auth/refresh' ||
       path === '/api/auth/logout' ||
-      path === '/api/auth/logout-all';
+      path === '/api/auth/logout-all' ||
+      path === '/api/customer-auth/refresh' ||
+      path === '/api/customer-auth/logout';
     if (!hasAuthCookie && !isCookieAuthEndpoint) {
       return true;
     }

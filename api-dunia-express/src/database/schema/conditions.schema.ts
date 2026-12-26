@@ -6,7 +6,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { collectionRules } from './collection-rules.schema.js';
 import { conditionsAttributes } from './conditions-attributes.schema.js';
 import { conditionsOperator } from './conditions-operator.schema.js';

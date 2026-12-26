@@ -7,7 +7,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { products } from './products.schema.js';
 
 export const brandStatusEnum = pgEnum('brand_status', ['active', 'inactive']);

@@ -1,5 +1,5 @@
 import { index, pgTable, unique, uuid, varchar } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { unit } from './unit.schema.js';
 
 export const subUnit = pgTable(

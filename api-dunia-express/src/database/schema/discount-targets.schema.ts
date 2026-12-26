@@ -1,4 +1,4 @@
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { index, pgTable, uuid } from 'drizzle-orm/pg-core';
 import { collections } from './collections.schema.js';
 import { discountTargetGroupEnum } from './discount-enums.schema.js';

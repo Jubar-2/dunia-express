@@ -8,7 +8,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { users } from './users.schema.js';
 import { brands } from './brand.schema.js';
 import { setCategory } from './set-category.schema.js';

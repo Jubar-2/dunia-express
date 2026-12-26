@@ -1,5 +1,5 @@
 import { index, pgEnum, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { conditions } from './conditions.schema.js';
 import { conditionsAttributesOperator } from './conditions-attributes-operator.schema.js';
 

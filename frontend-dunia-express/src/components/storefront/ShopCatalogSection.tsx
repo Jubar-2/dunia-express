@@ -152,7 +152,19 @@ const SHOP_CARD_CLASS = [
   "@max-[244px]:[&>div:last-child>button]:text-[14.5px]",
 ].join(" ");
 
-export function ShopCatalogSection() {
+export interface ShopCatalogSectionProps {
+  products?: StorefrontProduct[];
+  isLoading?: boolean;
+  errorMessage?: string | null;
+  onRetry?: () => void;
+}
+
+export function ShopCatalogSection({
+  products,
+  isLoading = false,
+  errorMessage = null,
+  onRetry,
+}: ShopCatalogSectionProps = {}) {
   const [selectedCategory, setSelectedCategory] = useState("smartphones");
   const [selectedBrand, setSelectedBrand] = useState("apple");
   const [minPrice, setMinPrice] = useState(0);
@@ -160,6 +172,9 @@ export function ShopCatalogSection() {
 
   const minPercent = (minPrice / MAX_PRICE) * 100;
   const maxPercent = (maxPrice / MAX_PRICE) * 100;
+
+  const isDynamicMode = products !== undefined;
+  const displayedProducts = isDynamicMode ? products : SHOP_PRODUCTS;
 
   return (
     <section
@@ -283,13 +298,53 @@ export function ShopCatalogSection() {
       </aside>
 
       {/* Right Product Grid: fluid auto-fit CSS Grid responsive across all viewports */}
-      <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] content-start gap-x-3 gap-y-4.5">
-        {SHOP_PRODUCTS.map((product) => (
-          <div key={product.id} className="@container min-w-0">
-            <ProductCard product={product} className={SHOP_CARD_CLASS} />
-          </div>
-        ))}
-      </div>
+      {isDynamicMode && errorMessage ? (
+        <div
+          role="alert"
+          className="flex min-h-[384px] flex-col items-center justify-center rounded-[10px] border border-[#ededed] bg-[#fff9f9] px-6 py-12 text-center"
+        >
+          <p className="font-sans text-[18px] font-semibold text-[#b00909]">
+            Unable to load products
+          </p>
+          <p className="mt-2 max-w-[420px] font-sans text-[14.5px] text-[#555555]">
+            {errorMessage}
+          </p>
+          {onRetry ? (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-5 inline-flex h-[40px] cursor-pointer items-center justify-center rounded-[8px] bg-[#d20808] px-6 font-sans text-[14.5px] font-medium text-white transition-opacity hover:opacity-90"
+            >
+              Try Again
+            </button>
+          ) : null}
+        </div>
+      ) : isDynamicMode && !isLoading && displayedProducts.length === 0 ? (
+        <div
+          role="status"
+          className="flex min-h-[384px] flex-col items-center justify-center rounded-[10px] border border-[#ededed] bg-white px-6 py-12 text-center"
+        >
+          <p className="font-sans text-[18px] font-semibold text-[#222222]">
+            No products found
+          </p>
+          <p className="mt-2 max-w-[420px] font-sans text-[14.5px] text-[#666666]">
+            There are no products available on this page right now.
+          </p>
+        </div>
+      ) : (
+        <div
+          aria-busy={isLoading || undefined}
+          className={`grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] content-start gap-x-3 gap-y-4.5 transition-opacity ${
+            isLoading ? "pointer-events-none opacity-60" : "opacity-100"
+          }`}
+        >
+          {displayedProducts.map((product) => (
+            <div key={product.id} className="@container min-w-0">
+              <ProductCard product={product} className={SHOP_CARD_CLASS} />
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

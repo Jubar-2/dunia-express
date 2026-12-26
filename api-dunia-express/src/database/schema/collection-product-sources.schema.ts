@@ -1,4 +1,4 @@
-import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm/_relations';
 import { index, pgEnum, pgTable, uuid } from 'drizzle-orm/pg-core';
 import { collectionProducts } from './collection-products.schema.js';
 

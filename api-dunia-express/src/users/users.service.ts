@@ -1,49 +1,78 @@
-import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto/create-user.dto.js';
+import { sanitizeUser, type UserResponseDto } from './dto/user-response.dto.js';
 import { UsersRepository } from './users.repository.js';
 import { PasswordService } from '../common/security/password/password.service.js';
-import { DRIZZLE, type DrizzleDB } from '../database/database.constants.js';
-import { users } from '../database/schema/index.js';
 
 @Injectable()
 export class UsersService {
   constructor(
     private readonly usersRepository: UsersRepository,
     private readonly passwordService: PasswordService,
-    @Inject(DRIZZLE) private readonly db: DrizzleDB,
   ) {}
 
-  async create(data: CreateUserDto) {
-    console.log('Creating user with data:', data);
-    const existing = await this.usersRepository.findByEmail(data.email);
+  async create(
+    data: CreateUserDto,
+    actorUserId?: string,
+  ): Promise<UserResponseDto> {
+    const normalizedEmail = data.email.trim().toLowerCase();
+    const existing = await this.usersRepository.findByEmail(normalizedEmail);
     if (existing) {
       throw new ConflictException('User with this email already exists');
+    }
+
+    let validatedRoleId: string | undefined;
+    if (data.roll) {
+      const targetRole = await this.usersRepository.findRoleById(data.roll);
+      if (!targetRole) {
+        throw new BadRequestException('Invalid role ID');
+      }
+
+      if (targetRole.name.toLowerCase() === 'owner') {
+        const actor = actorUserId
+          ? await this.usersRepository.findById(actorUserId)
+          : null;
+        const actorRole = actor?.roll
+          ? await this.usersRepository.findRoleById(actor.roll)
+          : null;
+
+        if (!actorRole || actorRole.name.toLowerCase() !== 'owner') {
+          throw new ForbiddenException(
+            'Only an owner can assign the owner role',
+          );
+        }
+      }
+
+      validatedRoleId = targetRole.id;
     }
 
     const hashedPassword = await this.passwordService.hashPassword(
       data.password,
     );
 
-    const normalizedData = {
-      ...data,
-      email: data.email.trim().toLowerCase(),
+    const user = await this.usersRepository.create({
+      fullName: data.fullName,
+      email: normalizedEmail,
       password: hashedPassword,
-    };
-
-    const user = await this.db.transaction(async (tx) => {
-      return tx.insert(users).values(normalizedData).returning();
+      phone: data.phone,
+      avatar: data.avatar,
+      roll: validatedRoleId,
+      status: 'active',
     });
 
-    // Implement the logic to create a user in the database
-    return user;
+    return sanitizeUser(user);
   }
 
-  async findById(id: string) {
+  async findById(id: string): Promise<UserResponseDto> {
     const user = await this.usersRepository.findById(id);
     if (!user) {
       throw new ConflictException('User not found');
     }
-    const { sanitizeUser } = await import('./dto/user-response.dto.js');
     return sanitizeUser(user);
   }
 }

@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { AddToCartAnimation } from "./AddToCartAnimation";
 
 export interface StorefrontProduct {
   id: string;
@@ -86,12 +87,23 @@ export function ProductCard({
   className?: string;
 }) {
   const [isAdded, setIsAdded] = useState(false);
+  const [animKey, setAnimKey] = useState(0);
+  const [failedImageSrc, setFailedImageSrc] = useState<string | null>(null);
+
+  const hasValidImage =
+    Boolean(product.imageSrc && product.imageSrc.trim()) &&
+    failedImageSrc !== product.imageSrc;
+  const isRemoteImage =
+    hasValidImage &&
+    (product.imageSrc.startsWith("http://") ||
+      product.imageSrc.startsWith("https://"));
 
   const handleAddToCart = () => {
+    setAnimKey((k) => k + 1);
     setIsAdded(true);
     window.setTimeout(() => {
       setIsAdded(false);
-    }, 1200);
+    }, 1250);
   };
 
   return (
@@ -102,11 +114,13 @@ export function ProductCard({
       }}
     >
       {/* Discount badge */}
-      <div className="absolute right-[8px] top-[8px] z-10 inline-flex h-[22px] min-w-[40px] items-center justify-center rounded-[4px] bg-[#d20808] px-[6px]">
-        <span className="whitespace-nowrap text-center text-[13px] font-semibold leading-none tracking-[0em] text-white tabular-nums">
-          {product.discount}
-        </span>
-      </div>
+      {product.discount ? (
+        <div className="absolute right-[8px] top-[8px] z-10 inline-flex h-[22px] min-w-[40px] items-center justify-center rounded-[4px] bg-[#d20808] px-[6px]">
+          <span className="whitespace-nowrap text-center text-[13px] font-semibold leading-none tracking-[0em] text-white tabular-nums">
+            {product.discount}
+          </span>
+        </div>
+      ) : null}
 
       {/* Product image */}
       <Link
@@ -117,17 +131,45 @@ export function ProductCard({
           "mx-auto mt-[-4px] flex h-[164px] w-[164px] shrink-0 items-center justify-center"
         }
       >
-        <Image
-          src={product.imageSrc}
-          alt={product.imageAlt}
-          width={220}
-          height={220}
-          draggable={false}
-          className={
-            product.imageClassName ??
-            "h-[164px] w-[164px] select-none object-contain"
-          }
-        />
+        {hasValidImage ? (
+          <Image
+            src={product.imageSrc}
+            alt={product.imageAlt}
+            width={220}
+            height={220}
+            draggable={false}
+            unoptimized={isRemoteImage}
+            onError={() => setFailedImageSrc(product.imageSrc)}
+            className={
+              product.imageClassName ??
+              "h-[164px] w-[164px] select-none object-contain"
+            }
+          />
+        ) : (
+          <div
+            role="img"
+            aria-label={`${product.title} image unavailable`}
+            className="flex h-[144px] w-[144px] flex-col items-center justify-center gap-2 rounded-[8px] bg-[#f5f5f5] text-[#999999]"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="36"
+              height="36"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+              <circle cx="9" cy="9" r="2" />
+              <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+            </svg>
+            <span className="font-sans text-[11px] font-medium">No Image</span>
+          </div>
+        )}
       </Link>
 
       {/* Content block pinned cleanly below image */}
@@ -185,40 +227,45 @@ export function ProductCard({
             </span>
           </div>
 
-          <div
-            aria-label={`Original price ${product.originalPrice}`}
-            className="pointer-events-none inline-flex shrink-0 items-center"
-          >
-            <div className="relative inline-flex items-center">
-              <MutedTakaIcon />
-              <span className="-ml-[1px] whitespace-nowrap text-[14.5px] font-medium leading-none tracking-[0em] text-[#bebebe] tabular-nums">
-                {product.originalPrice}
-              </span>
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[#bebebe]"
-              />
+          {product.originalPrice ? (
+            <div
+              aria-label={`Original price ${product.originalPrice}`}
+              className="pointer-events-none inline-flex shrink-0 items-center"
+            >
+              <div className="relative inline-flex items-center">
+                <MutedTakaIcon />
+                <span className="-ml-[1px] whitespace-nowrap text-[14.5px] font-medium leading-none tracking-[0em] text-[#bebebe] tabular-nums">
+                  {product.originalPrice}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[#bebebe]"
+                />
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
 
         {/* Add to Cart button (symmetrically inset inside card) */}
-        <button
-          type="button"
-          onClick={handleAddToCart}
-          className="mt-[16px] box-border flex h-[36px] w-full cursor-pointer items-center justify-center gap-[10px] rounded-[10px] bg-[#d20808] px-[12px] text-[15.5px] font-medium leading-none tracking-[0em] text-white transition-opacity hover:opacity-95"
-        >
-          <Image
-            src="/figma/duniya-vector-13.svg"
-            alt=""
-            width={20}
-            height={19}
-            unoptimized
-            aria-hidden="true"
-            className="h-[19px] w-[20px] shrink-0"
-          />
-          <span>{isAdded ? "Added" : "Add to Cart"}</span>
-        </button>
+        <div className="relative mt-[16px] w-full">
+          <AddToCartAnimation triggerKey={animKey} scale={0.95} />
+          <button
+            type="button"
+            onClick={handleAddToCart}
+            className="box-border flex h-[36px] w-full cursor-pointer items-center justify-center gap-[10px] rounded-[10px] bg-[#d20808] px-[12px] text-[15.5px] font-medium leading-none tracking-[0em] text-white transition-opacity hover:opacity-95"
+          >
+            <Image
+              src="/figma/duniya-vector-13.svg"
+              alt=""
+              width={20}
+              height={19}
+              unoptimized
+              aria-hidden="true"
+              className="h-[19px] w-[20px] shrink-0"
+            />
+            <span>{isAdded ? "Added" : "Add to Cart"}</span>
+          </button>
+        </div>
       </div>
     </article>
   );

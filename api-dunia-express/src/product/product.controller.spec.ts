@@ -1,6 +1,14 @@
+import { BadRequestException } from '@nestjs/common';
+import { unlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProductController } from './product.controller.js';
 import { ProductService } from './product.service.js';
+
+const VALID_PNG_BUFFER = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+  0x49, 0x48, 0x44, 0x52,
+]);
 
 describe('ProductController', () => {
   let controller: ProductController;
@@ -112,26 +120,98 @@ describe('ProductController', () => {
   });
 
   describe('uploadImages', () => {
-    it('should return uploaded image URLs', () => {
+    it('accepts valid PNG image with matching extension and magic bytes (SEC-008)', () => {
       const files = [
         {
-          filename: 'abc-123.png',
           originalname: 'shirt.png',
           mimetype: 'image/png',
-          size: 1024,
+          size: VALID_PNG_BUFFER.length,
+          buffer: VALID_PNG_BUFFER,
         },
       ];
 
       const result = controller.uploadImages(files);
-      expect(result).toEqual([
+      const savedPath = join(
+        process.cwd(),
+        'uploads',
+        'products',
+        result[0].filename,
+      );
+      try {
+        expect(result).toHaveLength(1);
+        expect(result[0].filename).toMatch(/\.png$/);
+        expect(result[0].url).toBe(`/uploads/products/${result[0].filename}`);
+        expect(result[0].originalName).toBe('shirt.png');
+        expect(result[0].mimetype).toBe('image/png');
+        expect(result[0].size).toBe(VALID_PNG_BUFFER.length);
+      } finally {
+        unlinkSync(savedPath);
+      }
+    });
+
+    it('rejects HTML file disguised with image/png MIME type (SEC-008)', () => {
+      const htmlBuffer = Buffer.from('<script>alert(1)</script>');
+      expect(() =>
+        controller.uploadImages([
+          {
+            originalname: 'evil.html',
+            mimetype: 'image/png',
+            size: htmlBuffer.length,
+            buffer: htmlBuffer,
+          },
+        ]),
+      ).toThrow(BadRequestException);
+    });
+
+    it('rejects SVG file even when declared as image/png (SEC-008)', () => {
+      const svgBuffer = Buffer.from('<svg onload="alert(1)"></svg>');
+      expect(() =>
+        controller.uploadImages([
+          {
+            originalname: 'xss.svg',
+            mimetype: 'image/png',
+            size: svgBuffer.length,
+            buffer: svgBuffer,
+          },
+        ]),
+      ).toThrow(BadRequestException);
+    });
+
+    it('rejects .png file whose magic bytes do not match PNG signature (SEC-008)', () => {
+      const fakePngBuffer = Buffer.from('not a real png file payload');
+      expect(() =>
+        controller.uploadImages([
+          {
+            originalname: 'fake.png',
+            mimetype: 'image/png',
+            size: fakePngBuffer.length,
+            buffer: fakePngBuffer,
+          },
+        ]),
+      ).toThrow(BadRequestException);
+    });
+
+    it('sanitizes path traversal characters in originalName (SEC-008)', () => {
+      const result = controller.uploadImages([
         {
-          url: '/uploads/products/abc-123.png',
-          filename: 'abc-123.png',
-          originalName: 'shirt.png',
+          originalname: '../../etc/passwd.png',
           mimetype: 'image/png',
-          size: 1024,
+          size: VALID_PNG_BUFFER.length,
+          buffer: VALID_PNG_BUFFER,
         },
       ]);
+      const savedPath = join(
+        process.cwd(),
+        'uploads',
+        'products',
+        result[0].filename,
+      );
+      try {
+        expect(result[0].filename).toMatch(/^[0-9a-f-]{36}\.png$/);
+        expect(result[0].originalName).toBe('passwd.png');
+      } finally {
+        unlinkSync(savedPath);
+      }
     });
   });
 });

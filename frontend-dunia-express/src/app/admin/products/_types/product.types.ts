@@ -10,6 +10,8 @@ export interface Product {
   productType: string;
   vendor: string;
   swatch: string;
+  image?: string | null;
+  imageAlt?: string | null;
 }
 
 export type ProductColumnKey =
