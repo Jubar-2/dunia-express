@@ -1,5 +1,5 @@
 import { relations } from 'drizzle-orm/_relations';
-import { index, pgTable, uuid } from 'drizzle-orm/pg-core';
+import { bigint, index, integer, pgTable, uuid } from 'drizzle-orm/pg-core';
 import { collections } from './collections.schema.js';
 import { discountTargetGroupEnum } from './discount-enums.schema.js';
 import { discounts } from './discounts.schema.js';
@@ -9,15 +9,15 @@ import { productVariants } from './product-variants.schema.js';
 export const discountTargets = pgTable(
   'discount_targets',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     discountId: uuid('discount_id')
       .notNull()
       .references(() => discounts.id, { onDelete: 'cascade' }),
     targetGroup: discountTargetGroupEnum('target_group').notNull(),
-    productId: uuid('product_id').references(() => products.id, {
+    productId: bigint('product_id', { mode: 'number' }).references(() => products.id, {
       onDelete: 'cascade',
     }),
-    variantId: uuid('variant_id').references(() => productVariants.id, {
+    variantId: bigint('variant_id', { mode: 'number' }).references(() => productVariants.id, {
       onDelete: 'cascade',
     }),
     collectionId: uuid('collection_id').references(() => collections.id, {

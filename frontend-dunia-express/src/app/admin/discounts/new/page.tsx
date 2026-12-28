@@ -544,8 +544,8 @@ export function DiscountBuilder({ discountId }: { discountId?: string }) {
         }
 
         const loadedProdIds = d.targets
-          .filter((t) => t.targetGroup === "PRODUCT" && t.productId)
-          .map((t) => t.productId!);
+          .filter((t) => t.targetGroup === "PRODUCT" && t.productId != null)
+          .map((t) => String(t.productId!));
         const loadedColIds = d.targets
           .filter((t) => t.targetGroup === "COLLECTION" && t.collectionId)
           .map((t) => t.collectionId!);
@@ -797,14 +797,14 @@ export function DiscountBuilder({ discountId }: { discountId?: string }) {
           : appliesTo === "SPECIFIC_PRODUCTS"
             ? selectedProductIds.map((productId) => ({
                 targetGroup: "PRODUCT" as const,
-                productId,
+                productId: Number(productId),
               }))
             : []
         : method === "BUY_X_GET_Y"
           ? [
               ...selectedProductIds.map((productId) => ({
                 targetGroup: "PRODUCT" as const,
-                productId,
+                productId: Number(productId),
               })),
               ...selectedCollectionIds.map((collectionId) => ({
                 targetGroup: "COLLECTION" as const,
@@ -933,7 +933,7 @@ export function DiscountBuilder({ discountId }: { discountId?: string }) {
     selectedCollectionIds.includes(c.id),
   );
   const selectedProductItems = products.filter((p) =>
-    selectedProductIds.includes(p.id),
+    selectedProductIds.includes(String(p.id)),
   );
 
   // Live summary derived values
@@ -1047,14 +1047,15 @@ export function DiscountBuilder({ discountId }: { discountId?: string }) {
             {suggestions.length > 0 && (
               <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 rounded-[10px] border border-neutral-200 bg-white py-1 shadow-lg">
                 {suggestions.map((item) => {
-                  const isSelected = selectedIds.includes(item.id);
+                  const itemId = String(item.id);
+                  const isSelected = selectedIds.includes(itemId);
                   return (
                     <button
-                      key={item.id}
+                      key={itemId}
                       type="button"
                       onClick={() => {
-                        if (!selectedIds.includes(item.id)) {
-                          setIds((prev) => [...prev, item.id]);
+                        if (!selectedIds.includes(itemId)) {
+                          setIds((prev) => [...prev, itemId]);
                         }
                         setSearchValue("");
                       }}
@@ -1089,7 +1090,7 @@ export function DiscountBuilder({ discountId }: { discountId?: string }) {
                 {item.title}
                 <button
                   type="button"
-                  onClick={() => toggleId(setIds, item.id)}
+                  onClick={() => toggleId(setIds, String(item.id))}
                   aria-label={`Remove ${item.title}`}
                   className="rounded-full p-0.5 text-neutral-500 hover:bg-neutral-200 hover:text-neutral-900"
                 >
@@ -1452,27 +1453,28 @@ export function DiscountBuilder({ discountId }: { discountId?: string }) {
                         {filteredTargetSuggestions.length > 0 && (
                           <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 rounded-[10px] border border-neutral-200 bg-white py-1 shadow-lg">
                             {filteredTargetSuggestions.map((item) => {
+                              const itemId = String(item.id);
                               const isSelected =
                                 activeTargetKind === "COLLECTION"
-                                  ? selectedCollectionIds.includes(item.id)
-                                  : selectedProductIds.includes(item.id);
+                                  ? selectedCollectionIds.includes(itemId)
+                                  : selectedProductIds.includes(itemId);
                               return (
                                 <button
-                                  key={item.id}
+                                  key={itemId}
                                   type="button"
                                   onClick={() => {
                                     if (activeTargetKind === "COLLECTION") {
-                                      if (!selectedCollectionIds.includes(item.id)) {
+                                      if (!selectedCollectionIds.includes(itemId)) {
                                         setSelectedCollectionIds((prev) => [
                                           ...prev,
-                                          item.id,
+                                          itemId,
                                         ]);
                                       }
                                     } else {
-                                      if (!selectedProductIds.includes(item.id)) {
+                                      if (!selectedProductIds.includes(itemId)) {
                                         setSelectedProductIds((prev) => [
                                           ...prev,
-                                          item.id,
+                                          itemId,
                                         ]);
                                       }
                                     }
@@ -1536,7 +1538,7 @@ export function DiscountBuilder({ discountId }: { discountId?: string }) {
                               <button
                                 type="button"
                                 onClick={() =>
-                                  toggleId(setSelectedProductIds, prod.id)
+                                  toggleId(setSelectedProductIds, String(prod.id))
                                 }
                                 aria-label={`Remove ${prod.title}`}
                                 className="rounded-full p-0.5 text-neutral-500 hover:bg-neutral-200 hover:text-neutral-900"
@@ -2322,12 +2324,13 @@ export function DiscountBuilder({ discountId }: { discountId?: string }) {
                 </p>
               ) : (
                 filteredBrowseItems.map((item) => {
-                  const checked = browseDraftIds.includes(item.id);
+                  const itemId = String(item.id);
+                  const checked = browseDraftIds.includes(itemId);
                   return (
                     <button
-                      key={item.id}
+                      key={itemId}
                       type="button"
-                      onClick={() => toggleId(setBrowseDraftIds, item.id)}
+                      onClick={() => toggleId(setBrowseDraftIds, itemId)}
                       className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] text-neutral-800 hover:bg-neutral-50"
                     >
                       <span

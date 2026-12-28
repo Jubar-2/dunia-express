@@ -173,12 +173,14 @@ export interface ShopPaginationAndBadgesProps {
   meta?: ProductsPaginationMeta;
   isLoading?: boolean;
   onPageChange?: (page: number) => void;
+  className?: string;
 }
 
 export function ShopPaginationAndBadges({
   meta,
   isLoading = false,
   onPageChange,
+  className = "box-border w-full bg-white px-5 pb-14 pt-1 antialiased",
 }: ShopPaginationAndBadgesProps = {}) {
   const [localPage, setLocalPage] = useState<number>(1);
 
@@ -209,12 +211,12 @@ export function ShopPaginationAndBadges({
   return (
     <section
       aria-label="Pagination and service guarantees"
-      className="box-border w-full bg-white px-[20px] pb-[56px] pt-[4px] antialiased"
+      className={className}
     >
       {/* Pagination controls */}
       <nav
         aria-label="Product pagination"
-        className="flex flex-wrap items-center justify-center gap-[12px]"
+        className="flex flex-wrap items-center justify-center gap-3"
       >
         <button
           type="button"

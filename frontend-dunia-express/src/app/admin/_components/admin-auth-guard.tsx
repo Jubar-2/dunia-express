@@ -1,74 +1,93 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
-import { fetchCurrentUser } from "@/app/auth/_api/auth.api";
+import { usePathname, useRouter } from "next/navigation";
+import { useAdminAuthStore } from "@/stores/admin-auth.store";
+import type { AuthenticatedUser } from "@/app/auth/_api/auth.api";
 
 interface AdminAuthState {
   authorized: boolean;
   checking: boolean;
+  user: AuthenticatedUser | null;
 }
-
-const AdminAuthContext = React.createContext<AdminAuthState>({
-  authorized: false,
-  checking: true,
-});
 
 export function useAdminAuth(): AdminAuthState {
-  return React.useContext(AdminAuthContext);
+  const authorized = useAdminAuthStore((state) => state.isAuthenticated);
+  const checking = useAdminAuthStore((state) => state.isChecking);
+  const user = useAdminAuthStore((state) => state.user);
+  return { authorized, checking, user };
 }
 
-export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
+const ADMIN_LOGIN_PATH = "/admin/login";
+
+export function AdminAuthGuard({
+  children,
+  header,
+  sidebar,
+}: {
+  children: React.ReactNode;
+  header?: React.ReactNode;
+  sidebar?: React.ReactNode;
+}) {
   const router = useRouter();
-  const [authorized, setAuthorized] = React.useState(false);
-  const [checking, setChecking] = React.useState(true);
+  const pathname = usePathname();
+  const isLoginPage = pathname === ADMIN_LOGIN_PATH;
+
+  const isAuthenticated = useAdminAuthStore((state) => state.isAuthenticated);
+  const isChecking = useAdminAuthStore((state) => state.isChecking);
+  const checkAuth = useAdminAuthStore((state) => state.checkAuth);
 
   React.useEffect(() => {
+    if (isLoginPage || isAuthenticated) {
+      return;
+    }
+
     let active = true;
     const controller = new AbortController();
-    fetchCurrentUser(controller.signal)
-      .then(() => {
-        if (active) setAuthorized(true);
-      })
-      .catch(() => {
-        if (!active || controller.signal.aborted) return;
-        const currentPath = `${window.location.pathname}${window.location.search}`;
-        router.replace(`/login?next=${encodeURIComponent(currentPath)}`);
-      })
-      .finally(() => {
-        if (active) setChecking(false);
-      });
+
+    void checkAuth(controller.signal).then((authenticated) => {
+      if (!active || controller.signal.aborted || authenticated) return;
+      const currentPath = `${window.location.pathname}${window.location.search}`;
+      router.replace(`${ADMIN_LOGIN_PATH}?next=${encodeURIComponent(currentPath)}`);
+    });
 
     return () => {
       active = false;
       controller.abort();
     };
-  }, [router]);
+  }, [isLoginPage, isAuthenticated, checkAuth, router]);
 
-  const value = React.useMemo(
-    () => ({ authorized, checking }),
-    [authorized, checking],
-  );
+  if (isLoginPage) {
+    return <>{children}</>;
+  }
 
   return (
-    <AdminAuthContext.Provider value={value}>
+    <>
       <div
-        inert={!authorized}
-        aria-hidden={!authorized}
+        inert={!isAuthenticated}
+        aria-hidden={!isAuthenticated}
         className="flex min-h-screen w-full flex-col"
       >
-        {children}
+        <div className="flex h-screen w-full flex-col bg-white text-sm text-neutral-900">
+          {header}
+          <div className="flex min-h-0 flex-1">
+            {sidebar}
+            <main className="flex-1 overflow-y-auto bg-bg-admin">
+              {children}
+            </main>
+          </div>
+        </div>
       </div>
-      {!authorized && (
+      {!isAuthenticated && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-bg-admin"
           aria-label="Checking your session"
         >
-          {checking && (
+          {isChecking && (
             <div className="h-8 w-8 animate-spin rounded-full border-2 border-neutral-300 border-t-neutral-900" />
           )}
         </div>
       )}
-    </AdminAuthContext.Provider>
+    </>
   );
 }

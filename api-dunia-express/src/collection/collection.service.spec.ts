@@ -19,14 +19,14 @@ describe('CollectionService', () => {
 
   const mockAttributes = [
     {
-      id: 'attr-1',
+      id: 1,
       attributeName: 'title',
       label: 'TITLE',
       createdAt: new Date(),
       updatedAt: new Date(),
     },
     {
-      id: 'attr-2',
+      id: 2,
       attributeName: 'regularPrice',
       label: 'PRICE',
       createdAt: new Date(),
@@ -36,7 +36,7 @@ describe('CollectionService', () => {
 
   const mockOperators = [
     {
-      id: 'op-1',
+      id: 1,
       operator: 'EQUALS',
       title: 'Equals',
       value: '=',
@@ -44,7 +44,7 @@ describe('CollectionService', () => {
       updatedAt: new Date(),
     },
     {
-      id: 'op-2',
+      id: 2,
       operator: 'GREATER_THAN',
       title: 'Greater Than',
       value: '>',
@@ -136,8 +136,8 @@ describe('CollectionService', () => {
         matchType: CollectionMatchType.ANY,
         conditions: [
           {
-            attributeId: 'attr-1',
-            operatorId: 'op-1',
+            attributeId: 1,
+            operatorId: 1,
             value: 'Excluded',
           },
         ],
@@ -175,8 +175,8 @@ describe('CollectionService', () => {
     it('keeps manual products separate from automatic rule membership and passes references', async () => {
       const dto: CreateCollectionDto = {
         title: 'Mixed Collection',
-        productIds: [validUuid],
-        variantIds: ['323e4567-e89b-12d3-a456-426614174000'],
+        productIds: [101],
+        variantIds: [201],
         collectionIds: ['223e4567-e89b-12d3-a456-426614174000'],
       };
       vi.mocked(repository.createCollection).mockResolvedValue({ id: validUuid } as any);
@@ -187,8 +187,8 @@ describe('CollectionService', () => {
         expect.objectContaining({ title: 'Mixed Collection' }),
         undefined,
         expect.objectContaining({
-          manualProductIds: [validUuid],
-          manualVariantIds: ['323e4567-e89b-12d3-a456-426614174000'],
+          manualProductIds: [101],
+          manualVariantIds: [201],
           collectionIds: ['223e4567-e89b-12d3-a456-426614174000'],
         }),
       );
@@ -196,8 +196,8 @@ describe('CollectionService', () => {
 
     it('keeps Product and Variant Include conditions in separate membership groups', async () => {
       const rules = [
-        { targetType: CollectionTargetType.PRODUCT, actionType: CollectionActionType.INCLUDE, matchType: CollectionMatchType.ALL, conditions: [{ attributeId: 'attr-1', operatorId: 'op-1', value: 'A' }] },
-        { targetType: CollectionTargetType.VARIANT, actionType: CollectionActionType.INCLUDE, matchType: CollectionMatchType.ANY, conditions: [{ attributeId: 'attr-1', operatorId: 'op-1', value: 'B' }] },
+        { targetType: CollectionTargetType.PRODUCT, actionType: CollectionActionType.INCLUDE, matchType: CollectionMatchType.ALL, conditions: [{ attributeId: 1, operatorId: 1, value: 'A' }] },
+        { targetType: CollectionTargetType.VARIANT, actionType: CollectionActionType.INCLUDE, matchType: CollectionMatchType.ANY, conditions: [{ attributeId: 1, operatorId: 1, value: 'B' }] },
       ] as const;
       vi.mocked(repository.createCollection).mockResolvedValue({ id: validUuid } as any);
 
@@ -227,7 +227,7 @@ describe('CollectionService', () => {
           targetType: CollectionTargetType.VARIANT,
           actionType: CollectionActionType.EXCLUDE,
           matchType: CollectionMatchType.ANY,
-          conditions: [{ attributeId: 'attr-1', operatorId: 'op-1', value: 'x' }],
+          conditions: [{ attributeId: 1, operatorId: 1, value: 'x' }],
         }],
       })).rejects.toThrow('Variant Exclude conditions are not supported');
     });
@@ -237,7 +237,7 @@ describe('CollectionService', () => {
         targetType: CollectionTargetType.COLLECTION,
         actionType: CollectionActionType.EXCLUDE,
         matchType: CollectionMatchType.ANY,
-        conditions: [{ attributeId: 'attr-1', operatorId: 'op-1', value: validUuid }],
+        conditions: [{ attributeId: 1, operatorId: 1, value: validUuid }],
       };
       vi.mocked(repository.createCollection).mockResolvedValue({ id: validUuid, rules: [rule] } as any);
 
@@ -266,8 +266,8 @@ describe('CollectionService', () => {
             priority: 1,
             conditions: [
               {
-                attributeId: 'attr-1',
-                operatorId: 'op-1',
+                attributeId: 1,
+                operatorId: 1,
                 value: 'Featured',
               },
             ],
@@ -372,7 +372,7 @@ describe('CollectionService', () => {
         metaTitle: 'SEO Title',
         metaDescription: 'SEO Desc',
         metaKeywords: 'seo, keywords',
-        productIds: [validUuid],
+        productIds: [101],
         collectionIds: ['223e4567-e89b-12d3-a456-426614174000'],
         excludedCollectionIds: ['323e4567-e89b-12d3-a456-426614174000'],
       };
@@ -391,7 +391,7 @@ describe('CollectionService', () => {
         },
         undefined,
         {
-          manualProductIds: [validUuid],
+          manualProductIds: [101],
           manualVariantIds: [],
           collectionIds: ['223e4567-e89b-12d3-a456-426614174000'],
           excludedCollectionIds: ['323e4567-e89b-12d3-a456-426614174000'],
@@ -416,8 +416,8 @@ describe('CollectionService', () => {
           priority: 1,
           conditions: [
             {
-              attributeId: 'attr-1',
-              operatorId: 'op-1',
+              attributeId: 1,
+              operatorId: 1,
               value: 'New Rule',
             },
           ],
@@ -429,8 +429,8 @@ describe('CollectionService', () => {
           priority: 2,
           conditions: [
             {
-              attributeId: 'attr-1',
-              operatorId: 'op-1',
+              attributeId: 1,
+              operatorId: 1,
               value: 'Excluded',
             },
           ],
@@ -442,8 +442,8 @@ describe('CollectionService', () => {
           priority: 3,
           conditions: [
             {
-              attributeId: 'attr-1',
-              operatorId: 'op-1',
+              attributeId: 1,
+              operatorId: 1,
               value: 'Variant Value',
             },
           ],
@@ -540,8 +540,8 @@ describe('CollectionService', () => {
             priority: 1,
             conditions: [
               {
-                attributeId: 'unknown-attr',
-                operatorId: 'op-1',
+                attributeId: 99,
+                operatorId: 1,
                 value: 'test',
               },
             ],
@@ -562,8 +562,8 @@ describe('CollectionService', () => {
             priority: 1,
             conditions: [
               {
-                attributeId: 'attr-1',
-                operatorId: 'unknown-op',
+                attributeId: 1,
+                operatorId: 99,
                 value: 'test',
               },
             ],
@@ -584,8 +584,8 @@ describe('CollectionService', () => {
             priority: 1,
             conditions: [
               {
-                attributeId: 'attr-1',
-                operatorId: 'op-1',
+                attributeId: 1,
+                operatorId: 1,
                 value: 'test',
               },
             ],
@@ -611,8 +611,8 @@ describe('CollectionService', () => {
             priority: 1,
             conditions: [
               {
-                attributeId: 'attr-1',
-                operatorId: 'op-1',
+                attributeId: 1,
+                operatorId: 1,
                 value: 'iPhone',
               },
             ],
@@ -646,7 +646,7 @@ describe('CollectionService', () => {
             matchType: CollectionMatchType.ALL,
             priority: 1,
             conditions: [
-              { attributeId: 'attr-1', operatorId: 'op-1', value: 'Home page' },
+              { attributeId: 1, operatorId: 1, value: 'Home page' },
             ],
           },
         ],
@@ -677,8 +677,8 @@ describe('CollectionService', () => {
             priority: 0,
             conditions: [
               {
-                attributeId: 'attr-1',
-                operatorId: 'op-1',
+                attributeId: 1,
+                operatorId: 1,
                 value: 'Phone',
               },
             ],
@@ -690,8 +690,8 @@ describe('CollectionService', () => {
             priority: 1,
             conditions: [
               {
-                attributeId: 'attr-1',
-                operatorId: 'op-1',
+                attributeId: 1,
+                operatorId: 1,
                 value: 'Case',
               },
             ],
@@ -720,8 +720,8 @@ describe('CollectionService', () => {
             priority: 10,
             conditions: [
               {
-                attributeId: 'attr-1',
-                operatorId: 'op-1',
+                attributeId: 1,
+                operatorId: 1,
                 value: 'Rule 2',
               },
             ],
@@ -733,8 +733,8 @@ describe('CollectionService', () => {
             priority: 2,
             conditions: [
               {
-                attributeId: 'attr-1',
-                operatorId: 'op-1',
+                attributeId: 1,
+                operatorId: 1,
                 value: 'Rule 1',
               },
             ],

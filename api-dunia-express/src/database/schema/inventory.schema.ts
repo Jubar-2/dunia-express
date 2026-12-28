@@ -1,5 +1,6 @@
 import { relations } from 'drizzle-orm/_relations';
 import {
+  bigint,
   integer,
   pgTable,
   timestamp,
@@ -12,8 +13,8 @@ import { locations } from './locations.schema.js';
 export const inventory = pgTable(
   'inventory',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    variantId: uuid('variant_id')
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+    variantId: bigint('variant_id', { mode: 'number' })
       .notNull()
       .references(() => productVariants.id, { onDelete: 'cascade' }),
     locationId: uuid('location_id')

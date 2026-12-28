@@ -1,4 +1,5 @@
 import {
+  bigint,
   index,
   integer,
   numeric,
@@ -18,8 +19,8 @@ import { collectionVariants } from './collection-variants.schema.js';
 export const productVariants = pgTable(
   'product_variants',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    productId: uuid('product_id')
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    productId: bigint('product_id', { mode: 'number' })
       .notNull()
       .references(() => products.id, { onDelete: 'cascade' }),
     sku: varchar('sku', { length: 100 }).unique(),

@@ -34,21 +34,18 @@ describe('CollectionRepository', () => {
 
   describe('Product source priority', () => {
     it('removes excluded automatic sources but retains manually sourced Products and all their origins', () => {
-      const sources = new Map([
-        ['manual-only', new Set(['MANUAL' as const])],
-        ['condition-only', new Set(['CONDITION' as const])],
-        ['collection-only', new Set(['COLLECTION' as const])],
-        ['manual-and-condition', new Set(['MANUAL' as const, 'CONDITION' as const])],
-        ['condition-and-collection', new Set(['CONDITION' as const, 'COLLECTION' as const])],
+      const sources = new Map<number, Set<'MANUAL' | 'CONDITION' | 'COLLECTION'>>([
+        [1, new Set(['MANUAL'])],
+        [2, new Set(['CONDITION'])],
+        [3, new Set(['COLLECTION'])],
+        [4, new Set(['MANUAL', 'CONDITION'])],
+        [5, new Set(['CONDITION', 'COLLECTION'])],
       ]);
 
-      applyProductExcludePriority(sources, [
-        'manual-only', 'condition-only', 'collection-only',
-        'manual-and-condition', 'condition-and-collection',
-      ]);
+      applyProductExcludePriority(sources, [1, 2, 3, 4, 5]);
 
-      expect([...sources.keys()]).toEqual(['manual-only', 'manual-and-condition']);
-      expect([...sources.get('manual-and-condition')!]).toEqual(['MANUAL', 'CONDITION']);
+      expect([...sources.keys()]).toEqual([1, 4]);
+      expect([...sources.get(4)!]).toEqual(['MANUAL', 'CONDITION']);
     });
 
     it('selects a single source with priority MANUAL > CONDITION > COLLECTION', () => {
@@ -203,7 +200,7 @@ describe('CollectionRepository', () => {
       const qb = new QueryBuilder();
       const dialect = new PgDialect();
       const sqlRepository = new CollectionRepository(qb as any);
-      const tagUuid = '550e8400-e29b-41d4-a716-446655440000';
+      const tagId = 42;
       const categoryUuid = '660e8400-e29b-41d4-a716-446655440000';
 
       // Status -> products.status
@@ -246,18 +243,18 @@ describe('CollectionRepository', () => {
       expect(tagValueQuery.sql).toContain('"tag_list"."value" = $1');
       expect(tagValueQuery.params).toEqual(['Summer']);
 
-      // Tag (UUID value from dropdown) -> tag.tag_list_id
-      const tagUuidQuery = dialect.sqlToQuery(
+      // Tag (numeric ID from dropdown) -> tag.tag_list_id
+      const tagIdQuery = dialect.sqlToQuery(
         sqlRepository.compileCondition(
           CollectionTargetType.VARIANT,
           'Tag',
           'EQUALS',
-          tagUuid,
+          tagId,
         ),
       );
-      expect(tagUuidQuery.sql).toContain('exists (select "id" from "product_variants"');
-      expect(tagUuidQuery.sql).toContain('"tag"."tag_list_id" = $1');
-      expect(tagUuidQuery.params).toEqual([tagUuid]);
+      expect(tagIdQuery.sql).toContain('exists (select "id" from "product_variants"');
+      expect(tagIdQuery.sql).toContain('"tag"."tag_list_id" = $1');
+      expect(tagIdQuery.params).toEqual([tagId]);
 
       // Type -> products.product_type
       const typeQuery = dialect.sqlToQuery(
@@ -524,7 +521,7 @@ describe('CollectionRepository', () => {
       const qb = new QueryBuilder();
       const dialect = new PgDialect();
       const sqlRepository = new CollectionRepository(qb as any);
-      const tagUuid = '550e8400-e29b-41d4-a716-446655440000';
+      const tagId = 42;
       const categoryUuid = '660e8400-e29b-41d4-a716-446655440000';
 
       const statusSql = dialect.sqlToQuery(
@@ -547,11 +544,11 @@ describe('CollectionRepository', () => {
       expect(tagValueSql.sql).toContain('"tag_list"."value" = $1');
       expect(tagValueSql.params).toEqual(['Summer']);
 
-      const tagUuidSql = dialect.sqlToQuery(
-        sqlRepository.compileVariantRowCondition('Tag', 'EQUALS', tagUuid),
+      const tagIdSql = dialect.sqlToQuery(
+        sqlRepository.compileVariantRowCondition('Tag', 'EQUALS', tagId),
       );
-      expect(tagUuidSql.sql).toContain('"tag"."tag_list_id" = $1');
-      expect(tagUuidSql.params).toEqual([tagUuid]);
+      expect(tagIdSql.sql).toContain('"tag"."tag_list_id" = $1');
+      expect(tagIdSql.params).toEqual([tagId]);
 
       const typeSql = dialect.sqlToQuery(
         sqlRepository.compileVariantRowCondition('Type', 'EQUALS', 'PHYSICAL'),
@@ -612,7 +609,7 @@ describe('CollectionRepository', () => {
 
     it('should perform full replace inside a transaction and propagate rollback errors', async () => {
       const collectionId = '11111111-1111-4111-8111-111111111111';
-      const productId = '22222222-2222-4222-8222-222222222222';
+      const productId = 101;
       const refCollectionId = '33333333-3333-4333-8333-333333333333';
       const callOrder: string[] = [];
       let selectIndex = 0;
@@ -687,7 +684,7 @@ describe('CollectionRepository', () => {
             targetType: CollectionTargetType.PRODUCT,
             actionType: 'INCLUDE' as any,
             matchType: CollectionMatchType.ALL,
-            conditions: [{ attributeId: 'a1', operatorId: 'o1', value: 'v1' }],
+            conditions: [{ attributeId: 1, operatorId: 1, value: 'v1' }],
           },
         ],
         {
@@ -733,7 +730,7 @@ describe('CollectionRepository', () => {
               targetType: CollectionTargetType.PRODUCT,
               actionType: 'INCLUDE' as any,
               matchType: CollectionMatchType.ALL,
-              conditions: [{ attributeId: 'a1', operatorId: 'o1', value: 'v1' }],
+              conditions: [{ attributeId: 1, operatorId: 1, value: 'v1' }],
             },
           ],
         ),
@@ -742,9 +739,9 @@ describe('CollectionRepository', () => {
 
     it('should persist VARIANT rule matches into collection_variants without adding parent products to collection_products', async () => {
       const collectionId = '11111111-1111-4111-8111-111111111111';
-      const parentProductId = '22222222-2222-4222-8222-222222222222';
-      const variantA = '33333333-3333-4333-8333-333333333333';
-      const variantB = '44444444-4444-4444-8444-444444444444';
+      const parentProductId = 101;
+      const variantA = 201;
+      const variantB = 202;
 
       const insertedValues: any[] = [];
       let updatedSet: any = null;
@@ -806,9 +803,9 @@ describe('CollectionRepository', () => {
 
     it('should persist manual variantIds with MANUAL priority over CONDITION without duplicating rows', async () => {
       const collectionId = '11111111-1111-4111-8111-111111111111';
-      const parentProductId = '22222222-2222-4222-8222-222222222222';
-      const variantA = '33333333-3333-4333-8333-333333333333';
-      const variantB = '44444444-4444-4444-8444-444444444444';
+      const parentProductId = 101;
+      const variantA = 201;
+      const variantB = 202;
 
       const insertedValues: any[] = [];
       let selectCall = 0;

@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsInt, IsString, Min } from 'class-validator';
 
 export enum CollectionTargetType {
   PRODUCT = 'PRODUCT',
@@ -9,20 +10,22 @@ export enum CollectionTargetType {
 
 export class ConditionDto {
   @ApiProperty({
-    description: 'Condition attribute UUID (from conditions_attributes)',
-    example: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    description: 'Condition attribute ID (from conditions_attributes)',
+    example: 1,
   })
-  @IsString()
-  @IsNotEmpty()
-  attributeId: string;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  attributeId: number;
 
   @ApiProperty({
-    description: 'Condition operator UUID (from conditions_operator)',
-    example: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b22',
+    description: 'Condition operator ID (from conditions_operator)',
+    example: 1,
   })
-  @IsString()
-  @IsNotEmpty()
-  operatorId: string;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  operatorId: number;
 
   @ApiProperty({
     description: 'Value to compare against attribute',

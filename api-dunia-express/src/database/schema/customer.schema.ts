@@ -13,7 +13,7 @@ import { address } from './address.schema.js';
 export const customer = pgTable(
   'customer',
   {
-    id: uuid('id').defaultRandom().primaryKey().unique().notNull(),
+    id: uuid('id').defaultRandom().primaryKey(),
     orderAddressId: integer('order_address_id').references(() => address.id, {
       onDelete: 'set null',
     }),

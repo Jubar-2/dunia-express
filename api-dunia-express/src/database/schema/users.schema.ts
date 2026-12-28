@@ -1,4 +1,5 @@
 import {
+  integer,
   pgEnum,
   pgTable,
   text,
@@ -22,7 +23,7 @@ export const users = pgTable('users', {
   phone: varchar('phone', { length: 30 }),
   avatar: text('avatar'),
   status: userStatusEnum('status').default('active'),
-  roll: uuid('roll')
+  roll: integer('roll')
     .references(() => roll.id, { onDelete: 'restrict' })
     .unique(),
   createdAt: timestamp('created_at', { withTimezone: true })

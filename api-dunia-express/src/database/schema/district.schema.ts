@@ -1,12 +1,12 @@
 import { relations } from 'drizzle-orm/_relations';
-import { index, integer, pgTable, serial, varchar } from 'drizzle-orm/pg-core';
+import { index, integer, pgTable, varchar } from 'drizzle-orm/pg-core';
 import { division } from './division.schema.js';
 import { subDistrict } from './sub-district.schema.js';
 
 export const district = pgTable(
   'district',
   {
-    id: serial('id').primaryKey().unique().notNull(),
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     divisionId: integer('division_id')
       .notNull()
       .references(() => division.id, { onDelete: 'cascade' }),

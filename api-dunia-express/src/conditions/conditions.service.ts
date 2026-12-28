@@ -15,7 +15,7 @@ export interface ConditionOption {
 }
 
 export interface ConditionOperatorItem {
-  id: string;
+  id: number;
   name: string;
   label: string;
 }
@@ -27,7 +27,7 @@ export interface ConditionAttributeValueConfig {
 }
 
 export interface ConditionAttributeWithOperators {
-  id: string;
+  id: number;
   attributeName: string;
   label: string;
   dataType: ConditionsAttribute['dataType'];
@@ -45,11 +45,11 @@ export class ConditionsService {
     const rows = await this.conditionsRepository.findAttributesWithOperators();
 
     const grouped = new Map<
-      string,
+      number,
       {
         attribute: JoinedAttributeOperatorRow['attribute'];
         operators: ConditionOperatorItem[];
-        seenOperatorIds: Set<string>;
+        seenOperatorIds: Set<number>;
       }
     >();
 
@@ -61,7 +61,7 @@ export class ConditionsService {
         entry = {
           attribute: row.attribute,
           operators: [],
-          seenOperatorIds: new Set<string>(),
+          seenOperatorIds: new Set<number>(),
         };
         grouped.set(row.attribute.id, entry);
       }
@@ -101,7 +101,7 @@ export class ConditionsService {
     const tagOptions = this.dedupeOptions(
       tagRows.map((t) => ({
         label: t.value,
-        value: t.id,
+        value: String(t.id),
       })),
     );
 

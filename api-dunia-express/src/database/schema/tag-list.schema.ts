@@ -1,9 +1,9 @@
-import { pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+import { integer, pgTable, timestamp, varchar } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm/_relations';
 import { tag } from './tag.schema.js';
 
 export const tagList = pgTable('tag_list', {
-  id: uuid('id').defaultRandom().primaryKey(),
+  id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
   value: varchar('value', { length: 255 }).notNull().unique(),
   createdAt: timestamp('created_at', { withTimezone: true })
     .defaultNow()

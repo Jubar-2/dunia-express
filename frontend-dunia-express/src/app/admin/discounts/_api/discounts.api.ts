@@ -25,10 +25,10 @@ export type ApiDiscountEligibilityType =
   | "SEGMENTS";
 
 export interface ApiDiscountTarget {
-  id?: string;
+  id?: number;
   targetGroup: ApiDiscountTargetGroup;
-  productId?: string | null;
-  variantId?: string | null;
+  productId?: number | null;
+  variantId?: number | null;
   collectionId?: string | null;
 }
 
@@ -47,13 +47,13 @@ export interface ApiDiscountDetail {
   codes: Array<{ id: string; discountId: string; code: string; createdAt: string }>;
   targets: ApiDiscountTarget[];
   productRule: {
-    id: string;
+    id: number;
     valueType: ApiDiscountValueType;
     value: string;
     targetMode: ApiDiscountTargetMode;
   } | null;
   orderRule: {
-    id: string;
+    id: number;
     valueType: ApiDiscountValueType;
     value: string;
     requirementType: ApiDiscountRequirementType;
@@ -61,7 +61,7 @@ export interface ApiDiscountDetail {
     minimumQuantity: number | null;
   } | null;
   buyXGetYRule: {
-    id: string;
+    id: number;
     buyRequirement: ApiDiscountBuyRequirement;
     buyQuantity: number | null;
     buyAmount: string | null;
@@ -73,11 +73,11 @@ export interface ApiDiscountDetail {
     maxUsesPerOrder: number | null;
   } | null;
   freeShippingRule: {
-    id: string;
+    id: number;
     maximumShippingAmount: string | null;
   } | null;
   eligibility: {
-    id: string;
+    id: number;
     eligibilityType: ApiDiscountEligibilityType;
     customerIds: string[];
     segmentIds: string[];

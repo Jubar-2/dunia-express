@@ -4,18 +4,19 @@ import * as React from "react";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Bell, Bot, LogOut, Search } from "lucide-react";
-import { logoutAdmin } from "@/app/auth/_api/auth.api";
+import { useAdminAuthStore } from "@/stores/admin-auth.store";
 import Logo from "@/assets/logo/DuniaLogo.png"
 import Image from "next/image";
 
 function Header() {
+    const logout = useAdminAuthStore((state) => state.logout);
     const [loggingOut, setLoggingOut] = React.useState(false);
 
     async function handleLogout() {
         if (loggingOut) return;
         setLoggingOut(true);
         try {
-            await logoutAdmin();
+            await logout();
         } catch {
             setLoggingOut(false);
         }

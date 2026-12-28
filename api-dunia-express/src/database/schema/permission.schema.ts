@@ -1,7 +1,7 @@
-import { pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import { integer, pgTable, text } from 'drizzle-orm/pg-core';
 
 export const permission = pgTable('permission', {
-  id: uuid('id').defaultRandom().primaryKey(),
+  id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
   moduleName: text('module_name').notNull().unique(),
 });
 

@@ -7,12 +7,12 @@ export interface CollectionRulePayload {
   actionType: "INCLUDE" | "EXCLUDE";
   matchType: "ANY" | "ALL";
   priority?: number;
-  conditions?: Array<{ attributeId: string; operatorId: string; value: string }>;
+  conditions?: Array<{ attributeId: number; operatorId: number; value: string }>;
 }
 
 export interface CollectionPreviewVariant {
-  id: string;
-  productId: string;
+  id: number;
+  productId: number;
   sku: string | null;
   price: string | null;
   compareAtPrice: string | null;
@@ -22,9 +22,9 @@ export interface CollectionPreviewVariant {
 
 export interface CollectionPreviewProduct {
   itemType?: "PRODUCT" | "VARIANT";
-  id: string;
-  variantId?: string;
-  productId?: string;
+  id: number;
+  variantId?: number;
+  productId?: number;
   title: string;
   productTitle?: string;
   sku?: string | null;
@@ -42,25 +42,25 @@ export interface CollectionPreviewProduct {
 }
 
 export interface ApiCollectionRule extends Omit<CollectionRulePayload, "conditions"> {
-  id: string;
+  id: number;
   conditions: Array<{
-    id: string;
-    attributeId: string;
-    operatorId: string;
+    id: number;
+    attributeId: number;
+    operatorId: number;
     value: string;
   }>;
   references?: Array<{
-    id: string;
-    ruleId: string;
+    id: number;
+    ruleId: number;
     referencedCollectionId: string;
     referencedCollection?: { id: string; title: string; status: string } | null;
   }>;
 }
 
 export interface ApiCollectionVariantDetail {
-  id: string;
-  variantId: string;
-  productId: string;
+  id: number;
+  variantId: number;
+  productId: number;
   title: string;
   productTitle: string;
   sku: string | null;
@@ -72,13 +72,13 @@ export interface ApiCollectionVariantDetail {
 }
 
 export interface ApiCollectionDetail extends ApiCollection {
-  productIds: string[];
+  productIds: number[];
   products: Array<{
-    id: string;
-    productId: string;
+    id: number;
+    productId: number;
     sources: Array<"MANUAL" | "CONDITION" | "COLLECTION">;
   }>;
-  variantIds?: string[];
+  variantIds?: number[];
   variants?: ApiCollectionVariantDetail[];
   rules: ApiCollectionRule[];
 }
@@ -109,8 +109,8 @@ export async function createCollection(payload: {
   title: string;
   description?: string;
   thumbnail?: string;
-  productIds: string[];
-  variantIds?: string[];
+  productIds: number[];
+  variantIds?: number[];
   collectionIds?: string[];
   excludedCollectionIds?: string[];
   collectionRules?: CollectionRulePayload[];
@@ -119,7 +119,7 @@ export async function createCollection(payload: {
 }
 
 export interface ApiConditionAttributeOperatorResponse {
-  id: string;
+  id: number;
   attributeName: string;
   label: string;
   dataType?: "NUM" | "FK" | "VAR" | "BOOL" | null;
@@ -129,7 +129,7 @@ export interface ApiConditionAttributeOperatorResponse {
     options?: Array<{ label: string; value: string }>;
   };
   operators: Array<{
-    id?: string;
+    id?: number;
     name: string;
     label: string;
   }>;
@@ -144,13 +144,13 @@ export async function fetchConditionsAttributesOperators(
   );
 
   return rows.map((attr) => ({
-    id: attr.id,
+    id: String(attr.id),
     attributeName: attr.attributeName,
     label: attr.label,
     dataType: attr.dataType,
     value: attr.value,
     operators: (attr.operators ?? []).map((op) => ({
-      id: op.id ?? op.name,
+      id: op.id !== undefined ? String(op.id) : op.name,
       operator: op.name,
       title: op.label,
       value: op.name,
@@ -184,8 +184,8 @@ export async function updateCollection(id: string, payload: {
   title?: string;
   description?: string;
   thumbnail?: string;
-  productIds?: string[];
-  variantIds?: string[];
+  productIds?: number[];
+  variantIds?: number[];
   collectionIds?: string[];
   excludedCollectionIds?: string[];
   collectionRules?: CollectionRulePayload[];

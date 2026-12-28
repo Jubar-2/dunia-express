@@ -17,7 +17,7 @@ const mockUser = {
   phone: '+8801700000000',
   avatar: null,
   status: 'active' as const,
-  roll: 'role-staff-id',
+  roll: 2,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
   deletedAt: null,
@@ -111,7 +111,7 @@ describe('UsersService', () => {
           fullName: 'Alice Example',
           email: 'alice@example.com',
           password: 'SuperSecretPassword123',
-          roll: '00000000-0000-4000-8000-000000000099',
+          roll: 99,
         },
         'actor-admin-id',
       ),
@@ -121,12 +121,12 @@ describe('UsersService', () => {
 
   it('forbids non-owner actor from assigning owner role (SEC-001)', async () => {
     repository.findRoleById
-      .mockResolvedValueOnce({ id: 'role-owner-id', name: 'owner' })
-      .mockResolvedValueOnce({ id: 'role-admin-id', name: 'admin' });
+      .mockResolvedValueOnce({ id: 1, name: 'owner' })
+      .mockResolvedValueOnce({ id: 2, name: 'admin' });
     repository.findById.mockResolvedValue({
       ...mockUser,
       id: 'actor-admin-id',
-      roll: 'role-admin-id',
+      roll: 2,
     });
 
     await expect(
@@ -135,7 +135,7 @@ describe('UsersService', () => {
           fullName: 'Alice Example',
           email: 'alice@example.com',
           password: 'SuperSecretPassword123',
-          roll: 'role-owner-id',
+          roll: 1,
         },
         'actor-admin-id',
       ),
@@ -145,12 +145,12 @@ describe('UsersService', () => {
 
   it('allows owner actor to assign owner role (SEC-001)', async () => {
     repository.findRoleById
-      .mockResolvedValueOnce({ id: 'role-owner-id', name: 'owner' })
-      .mockResolvedValueOnce({ id: 'role-owner-id', name: 'owner' });
+      .mockResolvedValueOnce({ id: 1, name: 'owner' })
+      .mockResolvedValueOnce({ id: 1, name: 'owner' });
     repository.findById.mockResolvedValue({
       ...mockUser,
       id: 'actor-owner-id',
-      roll: 'role-owner-id',
+      roll: 1,
     });
 
     const result = await service.create(
@@ -158,7 +158,7 @@ describe('UsersService', () => {
         fullName: 'Alice Example',
         email: 'alice@example.com',
         password: 'SuperSecretPassword123',
-        roll: 'role-owner-id',
+        roll: 1,
       },
       'actor-owner-id',
     );

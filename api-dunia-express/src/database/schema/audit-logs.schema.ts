@@ -1,4 +1,5 @@
 import {
+  bigint,
   index,
   jsonb,
   pgTable,
@@ -6,15 +7,14 @@ import {
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { createId } from '@paralleldrive/cuid2';
 import { users } from './users.schema.js';
 
 export const auditLogs = pgTable(
   'audit_logs',
   {
-    id: text('id')
+    id: bigint('id', { mode: 'number' })
       .primaryKey()
-      .$defaultFn(() => createId()),
+      .generatedByDefaultAsIdentity(),
     userId: uuid('user_id').references(() => users.id, {
       onDelete: 'cascade',
     }),

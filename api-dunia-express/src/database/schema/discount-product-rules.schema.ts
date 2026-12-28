@@ -1,4 +1,4 @@
-import { pgTable, numeric, uuid } from 'drizzle-orm/pg-core';
+import { integer, numeric, pgTable, uuid } from 'drizzle-orm/pg-core';
 import {
   discountTargetModeEnum,
   discountValueTypeEnum,
@@ -6,7 +6,7 @@ import {
 import { discounts } from './discounts.schema.js';
 
 export const discountProductRules = pgTable('discount_product_rules', {
-  id: uuid('id').defaultRandom().primaryKey(),
+  id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
   discountId: uuid('discount_id')
     .notNull()
     .references(() => discounts.id, { onDelete: 'cascade' }),

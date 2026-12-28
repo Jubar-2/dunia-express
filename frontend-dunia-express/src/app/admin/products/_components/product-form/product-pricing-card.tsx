@@ -86,14 +86,14 @@ export function ProductPricingCard({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <FormField label="Price" required error={priceError}>
           <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-medium">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[13px] font-medium text-neutral-500">
               ৳
             </span>
             <Input
               value={price}
               onChange={(e) => onPriceChange(e.target.value)}
               placeholder="0.00"
-              className="border-neutral-300 pl-7"
+              className="border-neutral-300 pl-7 tabular-nums"
             />
           </div>
         </FormField>
@@ -104,14 +104,14 @@ export function ProductPricingCard({
           error={compareAtPriceError}
         >
           <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-medium">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[13px] font-medium text-neutral-500">
               ৳
             </span>
             <Input
               value={compareAtPrice}
               onChange={(e) => onCompareAtPriceChange(e.target.value)}
               placeholder="0.00"
-              className="border-neutral-300 pl-7"
+              className="border-neutral-300 pl-7 tabular-nums"
             />
           </div>
         </FormField>
@@ -120,10 +120,10 @@ export function ProductPricingCard({
       <div className="mt-4 border-t border-neutral-100 pt-3">
         <Popover.Root open={unitPriceOpen} onOpenChange={setUnitPriceOpen}>
           <div className="max-w-sm">
-            <label className="mb-1.5 block text-sm font-medium text-neutral-800">Unit price</label>
+            <label className="mb-1.5 block text-[13px] font-medium leading-snug tracking-[-0.005em] text-neutral-700">Unit price</label>
             <Popover.Trigger
               type="button"
-              className="flex h-9 w-full items-center justify-between rounded-lg border border-neutral-300 bg-white px-3 text-sm text-neutral-800 shadow-xs outline-none hover:border-neutral-400 focus-visible:ring-2 focus-visible:ring-neutral-300"
+              className="flex h-9 w-full items-center justify-between rounded-lg border border-neutral-300 bg-white px-3 text-[13px] text-neutral-800 shadow-xs outline-none hover:border-neutral-400 focus-visible:ring-2 focus-visible:ring-neutral-300"
             >
               <span className={unitPriceEnabled ? "text-neutral-900" : "text-neutral-400"}>
                 {unitPriceEnabled && unitPriceTotalAmount.trim()
@@ -236,7 +236,7 @@ export function ProductPricingCard({
       </div>
 
       <div className="mt-4 pt-3 border-t border-neutral-100 flex items-center justify-between">
-        <label className="flex items-center gap-2 cursor-pointer text-sm text-neutral-800">
+        <label className="flex items-center gap-2 cursor-pointer text-[13px] text-neutral-700">
           <Checkbox
             checked={chargeTax}
             onCheckedChange={(checked) => onChargeTaxChange(Boolean(checked))}
@@ -248,28 +248,28 @@ export function ProductPricingCard({
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-neutral-100">
         <FormField label="Cost per item" helpText="Customers won't see this" error={costPerItemError}>
           <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-medium">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[13px] font-medium text-neutral-500">
               ৳
             </span>
             <Input
               value={costPerItem}
               onChange={(e) => onCostPerItemChange(e.target.value)}
               placeholder="0.00"
-              className="border-neutral-300 pl-7"
+              className="border-neutral-300 pl-7 tabular-nums"
             />
           </div>
         </FormField>
 
         <div className="flex flex-col justify-center">
-          <span className="text-xs text-neutral-500 font-medium">Profit</span>
-          <span className="mt-1 text-sm font-semibold text-neutral-800">
+          <span className="text-[12px] font-medium text-neutral-500">Profit</span>
+          <span className="mt-1 text-[15px] font-semibold tracking-[-0.01em] text-neutral-900 tabular-nums">
             {profit !== "--" ? `৳${profit}` : "--"}
           </span>
         </div>
 
         <div className="flex flex-col justify-center">
-          <span className="text-xs text-neutral-500 font-medium">Margin</span>
-          <span className="mt-1 text-sm font-semibold text-neutral-800">
+          <span className="text-[12px] font-medium text-neutral-500">Margin</span>
+          <span className="mt-1 text-[15px] font-semibold tracking-[-0.01em] text-neutral-900 tabular-nums">
             {margin}
           </span>
         </div>

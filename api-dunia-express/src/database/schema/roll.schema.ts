@@ -1,9 +1,15 @@
-import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+} from 'drizzle-orm/pg-core';
 
 export const roll = pgTable(
   'roll',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     name: text('name').notNull().unique(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),

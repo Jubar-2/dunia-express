@@ -1,5 +1,6 @@
 import { relations } from 'drizzle-orm/_relations';
 import {
+  bigint,
   index,
   integer,
   numeric,
@@ -18,10 +19,10 @@ export const orderItems = pgTable(
     orderId: uuid('order_id')
       .notNull()
       .references(() => orders.id, { onDelete: 'cascade' }),
-    productId: uuid('product_id').references(() => products.id, {
+    productId: bigint('product_id', { mode: 'number' }).references(() => products.id, {
       onDelete: 'set null',
     }),
-    variantId: uuid('variant_id').references(() => productVariants.id, {
+    variantId: bigint('variant_id', { mode: 'number' }).references(() => productVariants.id, {
       onDelete: 'set null',
     }),
     productTitle: varchar('product_title', { length: 255 }).notNull(),

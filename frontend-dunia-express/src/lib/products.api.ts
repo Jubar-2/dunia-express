@@ -3,8 +3,8 @@ import { axiosInstance, resolveApiMediaUrl } from "./axios";
 import type { StorefrontProduct } from "@/components/storefront/ProductCard";
 
 export interface ApiProductImage {
-  id: string;
-  productId?: string;
+  id: number;
+  productId?: number;
   url: string;
   altText?: string | null;
   isThumbnail?: boolean;
@@ -12,8 +12,8 @@ export interface ApiProductImage {
 }
 
 export interface ApiProductVariant {
-  id: string;
-  productId?: string;
+  id: number;
+  productId?: number;
   sku?: string | null;
   price?: string | number | null;
   compareAtPrice?: string | number | null;
@@ -36,7 +36,7 @@ export interface ApiProductCategory {
 }
 
 export interface ApiProductItem {
-  id: string;
+  id: number;
   title: string;
   slug: string;
   description?: string | null;
@@ -79,6 +79,13 @@ interface ProductsApiEnvelope {
 export interface FetchProductsParams {
   page?: number;
   limit?: number;
+  categoryId?: string;
+  brandId?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  search?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 }
 
 export type FetchProductsOutcome =
@@ -186,8 +193,40 @@ export async function fetchProducts(
       : DEFAULT_PRODUCTS_LIMIT;
 
   try {
+    const apiParams: Record<string, string | number> = { page, limit };
+
+    if (params.categoryId) {
+      apiParams.categoryId = params.categoryId;
+    }
+    if (params.brandId) {
+      apiParams.brandId = params.brandId;
+    }
+    if (
+      typeof params.minPrice === "number" &&
+      Number.isFinite(params.minPrice) &&
+      params.minPrice >= 0
+    ) {
+      apiParams.minPrice = params.minPrice;
+    }
+    if (
+      typeof params.maxPrice === "number" &&
+      Number.isFinite(params.maxPrice) &&
+      params.maxPrice >= 0
+    ) {
+      apiParams.maxPrice = params.maxPrice;
+    }
+    if (params.search && params.search.trim()) {
+      apiParams.search = params.search.trim();
+    }
+    if (params.sortBy && params.sortBy.trim()) {
+      apiParams.sortBy = params.sortBy.trim();
+    }
+    if (params.sortOrder === "asc" || params.sortOrder === "desc") {
+      apiParams.sortOrder = params.sortOrder;
+    }
+
     const response = await axiosInstance.get<ProductsApiEnvelope>("/products", {
-      params: { page, limit },
+      params: apiParams,
       signal,
     });
 
@@ -286,10 +325,10 @@ export function mapApiProductToStorefrontProduct(
     product.productType ||
     "";
 
-  const productHref = `/products/${encodeURIComponent(product.slug || product.id)}`;
+  const productHref = `/products/${encodeURIComponent(product.slug || String(product.id))}`;
 
   return {
-    id: product.id,
+    id: String(product.id),
     title: product.title || "Untitled Product",
     description,
     rating: "4.9",

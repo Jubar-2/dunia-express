@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/select";
 
 const SHOP_ITEMS = [
-  { label: "All Products", href: "/shop" },
+  { label: "All Products", href: "/products" },
   { label: "Electronics", href: "/shop?category=electronics" },
   { label: "Accessories", href: "/shop?category=accessories" },
 ];

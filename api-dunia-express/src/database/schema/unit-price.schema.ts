@@ -1,4 +1,10 @@
-import { index, numeric, pgTable, uuid } from 'drizzle-orm/pg-core';
+import {
+  index,
+  integer,
+  numeric,
+  pgTable,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm/_relations';
 import { price } from './price.schema.js';
 import { unit } from './unit.schema.js';
@@ -7,7 +13,7 @@ import { subUnit } from './sub-unit.schema.js';
 export const unitPrice = pgTable(
   'unit_price',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     priceId: uuid('price_id')
       .notNull()
       .unique()
@@ -20,10 +26,10 @@ export const unitPrice = pgTable(
       precision: 12,
       scale: 4,
     }).notNull(),
-    unitId: uuid('unit_id')
+    unitId: integer('unit_id')
       .notNull()
       .references(() => unit.id, { onDelete: 'restrict' }),
-    subUnitId: uuid('sub_unit_id')
+    subUnitId: integer('sub_unit_id')
       .notNull()
       .references(() => subUnit.id, { onDelete: 'restrict' }),
   },

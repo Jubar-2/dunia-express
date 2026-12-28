@@ -1,9 +1,9 @@
-import { pgTable, uuid, varchar } from 'drizzle-orm/pg-core';
+import { integer, pgTable, varchar } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm/_relations';
 import { subUnit } from './sub-unit.schema.js';
 
 export const unit = pgTable('unit', {
-  id: uuid('id').defaultRandom().primaryKey(),
+  id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
   name: varchar('name', { length: 50 }).notNull().unique(),
 });
 

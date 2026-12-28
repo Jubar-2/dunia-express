@@ -40,6 +40,6 @@ export async function logoutAdmin(): Promise<void> {
     clearClientCsrfToken();
   }
   if (typeof window !== "undefined") {
-    window.location.replace("/login");
+    window.location.replace("/admin/login");
   }
 }

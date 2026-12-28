@@ -1,4 +1,11 @@
-import { index, pgTable, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  index,
+  integer,
+  pgTable,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm/_relations';
 import { products } from './products.schema.js';
 import { categories } from './categories.schema.js';
@@ -6,8 +13,8 @@ import { categories } from './categories.schema.js';
 export const setCategory = pgTable(
   'set_category',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    productId: uuid('product_id')
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+    productId: bigint('product_id', { mode: 'number' })
       .notNull()
       .references(() => products.id, { onDelete: 'cascade' }),
     categoryId: uuid('category_id')

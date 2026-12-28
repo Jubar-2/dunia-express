@@ -133,8 +133,8 @@ const PRODUCT_LEVEL_VARIANT_ATTRIBUTES = new Set([
 ]);
 
 export interface PreviewVariantSummary {
-  id: string;
-  productId: string;
+  id: number;
+  productId: number;
   sku: string | null;
   price: string | null;
   compareAtPrice: string | null;
@@ -151,9 +151,9 @@ export type PreviewProduct = Product & {
 
 export interface PreviewVariantItem {
   itemType: 'VARIANT';
-  id: string;
-  variantId: string;
-  productId: string;
+  id: number;
+  variantId: number;
+  productId: number;
   title: string;
   productTitle: string;
   sku: string | null;
@@ -170,9 +170,9 @@ export interface PreviewVariantItem {
 export type PreviewItem = PreviewProduct | PreviewVariantItem;
 
 export interface CollectionVariantDetail {
-  id: string;
-  variantId: string;
-  productId: string;
+  id: number;
+  variantId: number;
+  productId: number;
   title: string;
   productTitle: string;
   sku: string | null;
@@ -184,21 +184,21 @@ export interface CollectionVariantDetail {
 }
 
 export interface ConditionDetail {
-  id: string;
-  ruleId: string;
+  id: number;
+  ruleId: number;
   targetType: string;
-  attributeId: string;
-  operatorId: string;
+  attributeId: number;
+  operatorId: number;
   value: string;
   createdAt: Date;
   updatedAt: Date;
   attribute?: {
-    id: string;
+    id: number;
     attributeName: string;
     label: string;
   } | null;
   operator?: {
-    id: string;
+    id: number;
     operator: string;
     title: string;
     value: string;
@@ -206,8 +206,8 @@ export interface ConditionDetail {
 }
 
 export interface CollectionRuleReferenceDetail {
-  id: string;
-  ruleId: string;
+  id: number;
+  ruleId: number;
   referencedCollectionId: string;
   referencedCollection?: {
     id: string;
@@ -217,7 +217,7 @@ export interface CollectionRuleReferenceDetail {
 }
 
 export interface CollectionRuleDetail {
-  id: string;
+  id: number;
   collectionId: string;
   targetType: string;
   actionType: string;
@@ -239,13 +239,13 @@ export interface CollectionDetail {
   totalProductNumber: number;
   createdAt: Date;
   updatedAt: Date;
-  productIds: string[];
+  productIds: number[];
   products: Array<{
-    id: string;
-    productId: string;
+    id: number;
+    productId: number;
     sources: CollectionProductSourceType[];
   }>;
-  variantIds: string[];
+  variantIds: number[];
   variants: CollectionVariantDetail[];
   rules: CollectionRuleDetail[];
 }
@@ -274,8 +274,8 @@ export function selectHighestPrioritySource(
 
 /** Removes excluded automatic membership while preserving any manual origin. */
 export function applyProductExcludePriority(
-  sourcesByProduct: Map<string, Set<CollectionProductSourceType>>,
-  excludedProductIds: Iterable<string>,
+  sourcesByProduct: Map<number, Set<CollectionProductSourceType>>,
+  excludedProductIds: Iterable<number>,
 ): void {
   for (const productId of excludedProductIds) {
     const sources = sourcesByProduct.get(productId);
@@ -343,8 +343,8 @@ export class CollectionRepository {
     collectionId: string,
     rulesData: CreateCollectionRuleDto[] | undefined,
     membership: {
-      manualProductIds: string[];
-      manualVariantIds?: string[];
+      manualProductIds: number[];
+      manualVariantIds?: number[];
       collectionIds: string[];
       excludedCollectionIds?: string[];
       productIncludeClauses: SQL[];
@@ -395,10 +395,10 @@ export class CollectionRepository {
       .map((condition) => condition.value);
     const allReferenceIds = [...new Set([...referenceIds, ...legacyReferenceIds])];
     for (const id of manualIds) {
-      if (!UUID_REGEX.test(id)) throw new BadRequestException(`Invalid product ID: '${id}'`);
+      if (!Number.isSafeInteger(id) || id < 1) throw new BadRequestException(`Invalid product ID: '${id}'`);
     }
     for (const id of manualVariantIds) {
-      if (!UUID_REGEX.test(id)) throw new BadRequestException(`Invalid variant ID: '${id}'`);
+      if (!Number.isSafeInteger(id) || id < 1) throw new BadRequestException(`Invalid variant ID: '${id}'`);
     }
     for (const id of [...allReferenceIds, ...excludedCollectionIds]) {
       if (!UUID_REGEX.test(id)) throw new BadRequestException(`Invalid collection reference ID: '${id}'`);
@@ -428,8 +428,8 @@ export class CollectionRepository {
       }
     }
 
-    const sourceByProduct = new Map<string, Set<CollectionProductSourceType>>();
-    const addSource = (id: string, source: CollectionProductSourceType) => {
+    const sourceByProduct = new Map<number, Set<CollectionProductSourceType>>();
+    const addSource = (id: number, source: CollectionProductSourceType) => {
       const sources = sourceByProduct.get(id) ?? new Set<CollectionProductSourceType>();
       sources.add(source);
       sourceByProduct.set(id, sources);
@@ -481,8 +481,8 @@ export class CollectionRepository {
       for (const row of referencedProducts) addSource(row.productId, 'COLLECTION');
     }
 
-    const excludedCollectionProductIds = new Set<string>();
-    const excludedCollectionVariantIds = new Set<string>();
+    const excludedCollectionProductIds = new Set<number>();
+    const excludedCollectionVariantIds = new Set<number>();
     if (excludedCollectionIds.length) {
       const referencedExcluded = await tx
         .select({ id: collections.id })
@@ -589,7 +589,7 @@ export class CollectionRepository {
       }
     }
 
-    const sourceByVariant = new Map<string, CollectionProductSourceType>();
+    const sourceByVariant = new Map<number, CollectionProductSourceType>();
     for (const variantId of manualVariantIds) {
       sourceByVariant.set(variantId, 'MANUAL');
     }
@@ -654,8 +654,8 @@ export class CollectionRepository {
     },
     rulesData?: CreateCollectionRuleDto[],
     membership: {
-      manualProductIds: string[];
-      manualVariantIds?: string[];
+      manualProductIds: number[];
+      manualVariantIds?: number[];
       collectionIds: string[];
       excludedCollectionIds?: string[];
       productIncludeClauses: SQL[];
@@ -780,7 +780,7 @@ export class CollectionRepository {
           .from(collectionProductSources)
           .where(inArray(collectionProductSources.collectionProductId, collectionProductRows.map((row) => row.id)))
       : [];
-    const sourcesByProductRowId = new Map<string, CollectionProductSourceType[]>();
+    const sourcesByProductRowId = new Map<number, CollectionProductSourceType[]>();
     for (const row of sourceRows) {
       const sources = sourcesByProductRowId.get(row.collectionProductId) ?? [];
       sources.push(row.sourceType);
@@ -905,7 +905,7 @@ export class CollectionRepository {
       .where(inArray(collectionRuleReferences.ruleId, ruleIds));
 
     // Group conditions by ruleId
-    const conditionsByRuleId = new Map<string, ConditionDetail[]>();
+    const conditionsByRuleId = new Map<number, ConditionDetail[]>();
     for (const c of rawConditions) {
       const list = conditionsByRuleId.get(c.ruleId) || [];
       list.push({
@@ -938,7 +938,7 @@ export class CollectionRepository {
 
     // Group references by ruleId
     const referencesByRuleId = new Map<
-      string,
+      number,
       CollectionRuleReferenceDetail[]
     >();
     for (const r of rawReferences) {
@@ -998,8 +998,8 @@ export class CollectionRepository {
     },
     rulesData?: CreateCollectionRuleDto[],
     membership: {
-      manualProductIds: string[];
-      manualVariantIds?: string[];
+      manualProductIds: number[];
+      manualVariantIds?: number[];
       collectionIds: string[];
       excludedCollectionIds?: string[];
       productIncludeClauses: SQL[];
@@ -1094,7 +1094,7 @@ export class CollectionRepository {
       this.db.select().from(conditionsAttributesOperator),
     ]);
     const operatorsById = new Map(operators.map((operator) => [operator.id, operator]));
-    const mappedOperators = new Map<string, ConditionsOperator[]>();
+    const mappedOperators = new Map<number, ConditionsOperator[]>();
 
     for (const mapping of mappings) {
       const operator = operatorsById.get(mapping.conditionsOperatorId);
@@ -1249,7 +1249,13 @@ export class CollectionRepository {
     }
 
     if (normKey === 'tag' || normKey === 'tags') {
-      const isUuid = typeof value === 'string' && UUID_REGEX.test(value);
+      const parsedTagId =
+        typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+          ? value
+          : typeof value === 'string' && /^[1-9]\d*$/.test(value.trim())
+            ? Number(value.trim())
+            : NaN;
+      const isTagId = Number.isSafeInteger(parsedTagId);
       return exists(
         this.db
           .select({ id: tag.id })
@@ -1259,9 +1265,9 @@ export class CollectionRepository {
             and(
               eq(tag.productId, products.id),
               this.applyOperator(
-                isUuid ? tag.tagListId : tagList.value,
+                isTagId ? tag.tagListId : tagList.value,
                 operatorCode,
-                value,
+                isTagId ? parsedTagId : value,
               ),
             ),
           ),
@@ -1459,14 +1465,14 @@ export class CollectionRepository {
         .where(inArray(productVariants.productId, productIds)),
     ]);
 
-    const imagesByProductId = new Map<string, ProductImage[]>();
+    const imagesByProductId = new Map<number, ProductImage[]>();
     for (const img of allImages) {
       const list = imagesByProductId.get(img.productId) ?? [];
       list.push(img);
       imagesByProductId.set(img.productId, list);
     }
 
-    const variantsByProductId = new Map<string, PreviewVariantSummary[]>();
+    const variantsByProductId = new Map<number, PreviewVariantSummary[]>();
     for (const row of allVariants) {
       const list = variantsByProductId.get(row.productId) ?? [];
       list.push({
@@ -1536,7 +1542,13 @@ export class CollectionRepository {
     }
 
     if (normKey === 'tag' || normKey === 'tags') {
-      const isUuid = typeof value === 'string' && UUID_REGEX.test(value);
+      const parsedTagId =
+        typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+          ? value
+          : typeof value === 'string' && /^[1-9]\d*$/.test(value.trim())
+            ? Number(value.trim())
+            : NaN;
+      const isTagId = Number.isSafeInteger(parsedTagId);
       return exists(
         this.db
           .select({ id: tag.id })
@@ -1546,9 +1558,9 @@ export class CollectionRepository {
             and(
               eq(tag.productId, productVariants.productId),
               this.applyOperator(
-                isUuid ? tag.tagListId : tagList.value,
+                isTagId ? tag.tagListId : tagList.value,
                 operatorCode,
-                value,
+                isTagId ? parsedTagId : value,
               ),
             ),
           ),
@@ -1656,8 +1668,8 @@ export class CollectionRepository {
   private async enrichVariantRows(
     client: DrizzleDB,
     rows: Array<{
-      variantId: string;
-      productId: string;
+      variantId: number;
+      productId: number;
       productTitle: string;
       productStatus: string;
       sku: string | null;
@@ -1702,7 +1714,7 @@ export class CollectionRepository {
         .orderBy(desc(productImages.isThumbnail), asc(productImages.position)),
     ]);
 
-    const attrValuesByVariantId = new Map<string, string[]>();
+    const attrValuesByVariantId = new Map<number, string[]>();
     for (const row of attrRows) {
       const list = attrValuesByVariantId.get(row.variantId) ?? [];
       if (row.value && row.value.trim()) {
@@ -1711,7 +1723,7 @@ export class CollectionRepository {
       attrValuesByVariantId.set(row.variantId, list);
     }
 
-    const imagesByProductId = new Map<string, ProductImage[]>();
+    const imagesByProductId = new Map<number, ProductImage[]>();
     for (const img of productImageRows) {
       const list = imagesByProductId.get(img.productId) ?? [];
       list.push(img);
@@ -1818,7 +1830,7 @@ export class CollectionRepository {
       .limit(limit);
 
     const uniqueRows: typeof rawRows = [];
-    const seenVariantIds = new Set<string>();
+    const seenVariantIds = new Set<number>();
     for (const row of rawRows) {
       if (seenVariantIds.has(row.variantId)) continue;
       seenVariantIds.add(row.variantId);
@@ -1925,8 +1937,8 @@ export class CollectionRepository {
   async preview() {}
 
   async findConditionsOperator(
-    attributeId: string,
-    operatorId: string,
+    attributeId: number,
+    operatorId: number,
   ): Promise<{ attribute: any; operator: any }> {
     const [[attribute], [operator]] = await Promise.all([
       this.db
@@ -1944,7 +1956,7 @@ export class CollectionRepository {
     return { attribute: attribute ?? null, operator: operator ?? null };
   }
 
-  async fiendConditionsOperator(attributeId: string, operatorId: string) {
+  async fiendConditionsOperator(attributeId: number, operatorId: number) {
     return this.findConditionsOperator(attributeId, operatorId);
   }
 }

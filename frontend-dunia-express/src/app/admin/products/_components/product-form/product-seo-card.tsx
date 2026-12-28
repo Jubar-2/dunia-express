@@ -88,14 +88,14 @@ export function ProductSeoCard({
       }
     >
       {/* SERP Snippet Preview */}
-      <div className="space-y-1 mb-3">
-        <div className="text-xs text-neutral-500 truncate">
+      <div className="mb-3 space-y-1">
+        <div className="truncate text-[12px] text-neutral-500">
           https://mystore.com/products/{displayHandle}
         </div>
-        <div className="text-base font-medium text-blue-700 hover:underline cursor-pointer line-clamp-1">
+        <div className="line-clamp-1 cursor-pointer text-[16px] font-medium leading-snug tracking-[-0.01em] text-blue-700 hover:underline">
           {displayTitle}
         </div>
-        <div className="text-xs text-neutral-600 line-clamp-2 leading-relaxed">
+        <div className="line-clamp-2 text-[13px] leading-relaxed text-neutral-600">
           {displayDesc}
         </div>
       </div>

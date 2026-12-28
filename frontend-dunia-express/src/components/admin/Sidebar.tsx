@@ -137,7 +137,7 @@ export default function Sidebar() {
   }, [normalizedPathname, activeParent]);
 
   const handleToggle = React.useCallback((label: string) => {
-    setExpandedCategory((prev) => (prev === label ? null : label));
+    setExpandedCategory(label);
   }, []);
 
   return (
@@ -225,7 +225,6 @@ function NavSubTree({
       <NavRow
         item={item}
         isActive={isParentActive}
-        isExpanded={isExpanded}
         onToggle={onToggle}
       />
 
@@ -323,12 +322,10 @@ function NavSubTree({
 function NavRow({
   item,
   isActive,
-  isExpanded,
   onToggle,
 }: {
   item: NavItem;
   isActive?: boolean;
-  isExpanded?: boolean;
   onToggle?: () => void;
 }) {
   const Icon = item.icon;
@@ -348,14 +345,9 @@ function NavRow({
 
   const hasChildren = Boolean(item.children && item.children.length > 0);
 
-  const handleClick = (e: React.MouseEvent) => {
+  const handleClick = () => {
     if (hasChildren && onToggle) {
-      if (isExpanded) {
-        e.preventDefault();
-        onToggle();
-      } else {
-        onToggle();
-      }
+      onToggle();
     }
   };
 

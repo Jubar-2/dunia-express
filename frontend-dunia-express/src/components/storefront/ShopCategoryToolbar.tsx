@@ -37,7 +37,7 @@ export function ShopCategoryToolbar({
   return (
     <section
       aria-label={`${title} catalog controls`}
-      className="box-border flex w-full flex-col gap-4 bg-white px-5 pb-[20px] pt-[6px] antialiased lg:flex-row lg:items-center lg:justify-between"
+      className="box-border flex w-full flex-col gap-4 bg-white px-5 pb-5 pt-1.5 antialiased lg:flex-row lg:items-center lg:justify-between"
       style={{ transform: "translateZ(0)" }}
     >
       {/* Left: Category heading & subtitle */}
@@ -45,14 +45,14 @@ export function ShopCategoryToolbar({
         <h1 className="font-sans text-[30px] font-bold leading-[1.15] tracking-[-0.015em] text-black sm:text-[36px]">
           {title}
         </h1>
-        <p className="mt-[8px] font-sans text-[15px] font-normal leading-[1.4] tracking-[0em] text-[#666666] sm:text-[17px]">
+        <p className="mt-2 font-sans text-[15px] font-normal leading-[1.4] tracking-normal text-[#666666] sm:text-[17px]">
           {subtitle}
         </p>
       </div>
 
       {/* Right: Count pill + Custom Select sort dropdown */}
-      <div className="flex shrink-0 flex-wrap items-center gap-[14px]">
-        <div className="box-border flex h-[54px] min-w-[168px] flex-1 flex-col items-center justify-center rounded-[10px] border border-[#e3e3e3] bg-white px-[16px] text-center font-sans text-[14.5px] font-medium leading-[1.25] text-[#363636] sm:h-[58px] sm:w-[196px] sm:flex-none sm:text-[15px]">
+      <div className="flex max-w-full min-w-0 flex-wrap items-center gap-3.5">
+        <div className="box-border flex h-13.5 min-w-42 flex-1 flex-col items-center justify-center rounded-[10px] border border-[#e3e3e3] bg-white px-4 text-center font-sans text-[14.5px] font-medium leading-[1.25] text-[#363636] sm:h-14.5 sm:w-49 sm:flex-none sm:text-[15px]">
           <span>{rangeLabel}</span>
           <span>{totalLabel}</span>
         </div>
@@ -65,14 +65,16 @@ export function ShopCategoryToolbar({
         >
           <SelectTrigger
             aria-label="Sort products"
-            className="box-border flex h-13.5 min-w-42 flex-1 cursor-pointer items-center justify-center gap-[6px] rounded-[10px] border border-[#e3e3e3] bg-white px-[14px] font-sans text-[15px] font-medium leading-none text-black shadow-none hover:border-[#cfcfcf] focus-visible:border-[#cfcfcf] focus-visible:ring-0 data-[size=default]:h-[54px] sm:h-[58px] sm:w-[208px] sm:flex-none sm:data-[size=default]:h-[58px] [&_svg]:size-[18px] [&_svg]:text-black"
+            className="box-border flex h-13.5 max-w-full min-w-42 flex-1 cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-[10px] border border-[#e3e3e3] bg-white px-4 font-sans text-[15px] font-medium leading-none text-black shadow-none hover:border-[#cfcfcf] focus-visible:border-[#cfcfcf] focus-visible:ring-0 data-[size=default]:h-13.5 sm:h-14.5 sm:w-fit sm:min-w-52 sm:flex-none sm:data-[size=default]:h-14.5 [&_svg]:size-4.5 [&_svg]:shrink-0 [&_svg]:text-black"
           >
-            <span className="whitespace-nowrap text-[14.5px] font-normal text-[#555555] sm:text-[15px]">
-              Sort by:
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="shrink-0 whitespace-nowrap text-[14.5px] font-normal text-[#555555] sm:text-[15px]">
+                Sort by:
+              </span>
+              <SelectValue className="min-w-0 truncate text-[15px] font-medium text-black sm:text-[15.5px]">
+                {selectedLabel}
+              </SelectValue>
             </span>
-            <SelectValue className="flex-none text-[15px] font-medium text-black sm:text-[15.5px]">
-              {selectedLabel}
-            </SelectValue>
           </SelectTrigger>
           <SelectContent
             align="end"

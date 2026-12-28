@@ -1,4 +1,11 @@
-import { index, pgTable, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  index,
+  integer,
+  pgTable,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm/_relations';
 import { collectionRules } from './collection-rules.schema.js';
 import { collections } from './collections.schema.js';
@@ -6,8 +13,8 @@ import { collections } from './collections.schema.js';
 export const collectionRuleReferences = pgTable(
   'collection_rule_references',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    ruleId: uuid('rule_id')
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+    ruleId: integer('rule_id')
       .notNull()
       .references(() => collectionRules.id, { onDelete: 'cascade' }),
     referencedCollectionId: uuid('referenced_collection_id')

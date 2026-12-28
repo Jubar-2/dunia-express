@@ -7,7 +7,7 @@ import {
 import { discounts } from './discounts.schema.js';
 
 export const discountBuyXGetYRules = pgTable('discount_buy_x_get_y_rules', {
-  id: uuid('id').defaultRandom().primaryKey(),
+  id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
   discountId: uuid('discount_id')
     .notNull()
     .references(() => discounts.id, { onDelete: 'cascade' }),

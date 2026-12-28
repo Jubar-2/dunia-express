@@ -1,4 +1,10 @@
-import { index, pgTable, text, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  index,
+  integer,
+  pgTable,
+  text,
+  varchar,
+} from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm/_relations';
 import { variantAttributes } from './variant-attributes.schema.js';
 import { productVariantAttributeValues } from './product-variant-attribute-values.schema.js';
@@ -6,8 +12,8 @@ import { productVariantAttributeValues } from './product-variant-attribute-value
 export const variantAttributeValues = pgTable(
   'variant_attribute_values',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    attributeId: uuid('attribute_id')
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+    attributeId: integer('attribute_id')
       .notNull()
       .references(() => variantAttributes.id, { onDelete: 'cascade' }),
     value: varchar('value', { length: 255 }).notNull(),

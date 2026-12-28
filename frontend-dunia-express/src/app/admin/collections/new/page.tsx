@@ -81,8 +81,8 @@ const buildSelectedVariant = (
     null;
 
   return {
-    id: variant.id,
-    productId: product.id,
+    id: String(variant.id),
+    productId: String(product.id),
     title,
     productTitle: product.title,
     sku: variant.sku ?? null,
@@ -98,7 +98,7 @@ const selectedVariantToDisplayProduct = (
   variant: SelectedCollectionVariant,
 ): ApiProductDetail =>
   ({
-    id: variant.id,
+    id: Number(variant.id),
     userId: "",
     title: variant.title,
     slug: "",
@@ -118,8 +118,8 @@ const selectedVariantToDisplayProduct = (
     updatedAt: "",
     variants: [
       {
-        id: variant.id,
-        productId: variant.productId,
+        id: Number(variant.id),
+        productId: Number(variant.productId),
         sku: variant.sku,
         price: variant.price,
         compareAtPrice: variant.compareAtPrice,
@@ -130,8 +130,8 @@ const selectedVariantToDisplayProduct = (
     images: variant.image
       ? [
           {
-            id: variant.id,
-            productId: variant.productId,
+            id: Number(variant.id),
+            productId: Number(variant.productId),
             url: variant.image,
             altText: variant.altText ?? variant.title,
             isThumbnail: true,
@@ -260,20 +260,20 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
         setIncludeConditions(collection.rules
           .filter((rule) => rule.actionType === "INCLUDE")
           .flatMap((rule) => rule.conditions.map((condition) => ({
-            id: condition.id,
-            attributeId: condition.attributeId,
-            operatorId: condition.operatorId,
+            id: String(condition.id),
+            attributeId: String(condition.attributeId),
+            operatorId: String(condition.operatorId),
             value: condition.value,
           }))));
         setExcludeGroups(collection.rules
           .filter((rule) => rule.actionType === "EXCLUDE")
           .map((rule) => ({
-            id: rule.id,
+            id: String(rule.id),
             products: [],
             conditions: rule.conditions.map((condition) => ({
-              id: condition.id,
-              attributeId: condition.attributeId,
-              operatorId: condition.operatorId,
+              id: String(condition.id),
+              attributeId: String(condition.attributeId),
+              operatorId: String(condition.operatorId),
               value: condition.value,
             })),
             expanded: true,
@@ -283,8 +283,8 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
           (collection.variants ?? [])
             .filter((variant) => variant.sourceType === "MANUAL")
             .map((variant) => ({
-              id: variant.variantId,
-              productId: variant.productId,
+              id: String(variant.variantId),
+              productId: String(variant.productId),
               title: variant.title,
               productTitle: variant.productTitle,
               sku: variant.sku,
@@ -481,8 +481,8 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
           (condition) => condition.attributeId && condition.operatorId && hasRequiredValue(condition),
         );
         const mappedConditions = groupConditions.map(({ attributeId, operatorId, value }) => ({
-          attributeId,
-          operatorId,
+          attributeId: Number(attributeId),
+          operatorId: Number(operatorId),
           value: value.trim(),
         }));
         if (mappedConditions.length === 0) continue;
@@ -514,8 +514,8 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
           actionType: "INCLUDE",
           matchType: "ALL",
           conditions: completeConditions.map(({ attributeId, operatorId, value }) => ({
-            attributeId,
-            operatorId,
+            attributeId: Number(attributeId),
+            operatorId: Number(operatorId),
             value: value.trim(),
           })),
         });
@@ -779,11 +779,11 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
   const manualProducts = useMemo<ApiProductDetail[]>(() => {
     const byId = new Map<string, ApiProductDetail>();
     if (primarySource === "Products") {
-      for (const product of selected) byId.set(product.id, product);
+      for (const product of selected) byId.set(String(product.id), product);
     }
     for (const group of additionalProductGroups) {
       if (group.targetType === "Products") {
-        for (const product of group.products) byId.set(product.id, product);
+        for (const product of group.products) byId.set(String(product.id), product);
       }
     }
     return [...byId.values()];
@@ -856,7 +856,7 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
   useEffect(() => {
     const missingIds = includedCollectionProductIds.filter(
       (id) =>
-        !knownProductsById.has(id) &&
+        !knownProductsById.has(Number(id)) &&
         !resolvedCollectionProducts[id] &&
         !fetchedCollectionProductIdsRef.current.has(id),
     );
@@ -938,7 +938,7 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
     }
     for (const productId of includedCollectionProductIds) {
       const product =
-        knownProductsById.get(productId) ?? resolvedCollectionProducts[productId];
+        knownProductsById.get(Number(productId)) ?? resolvedCollectionProducts[productId];
       if (product) {
         addEntry(`product:${product.id}`, "PRODUCT", product, "COLLECTION");
       }
@@ -951,7 +951,7 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
         entry.itemType === "VARIANT"
           ? (entry.product.variants[0]?.productId ?? entry.product.id)
           : entry.product.id;
-      if (!isManual && excludedCollectionProductIds.has(parentProductId)) {
+      if (!isManual && excludedCollectionProductIds.has(String(parentProductId))) {
         continue;
       }
       const sortedSources = [...entry.sources].sort(
@@ -1184,7 +1184,7 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
     setExcludeGroups((current) =>
       current.map((group) =>
         group.id === groupId
-          ? { ...group, products: group.products.filter((p) => p.id !== productId) }
+          ? { ...group, products: group.products.filter((p) => String(p.id) !== productId) }
           : group,
       ),
     );
@@ -1261,7 +1261,7 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
     setAdditionalProductGroups((current) =>
       current.map((group) =>
         group.id === groupId
-          ? { ...group, products: group.products.filter((p) => p.id !== productId) }
+          ? { ...group, products: group.products.filter((p) => String(p.id) !== productId) }
           : group,
       ),
     );
@@ -1382,7 +1382,7 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
               ...group,
               excludeGroups: group.excludeGroups.map((eg) =>
                 eg.id === excludeGroupId
-                  ? { ...eg, products: eg.products.filter((p) => p.id !== productId) }
+                  ? { ...eg, products: eg.products.filter((p) => String(p.id) !== productId) }
                   : eg,
               ),
             }
@@ -1597,7 +1597,7 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
     let failedCount = 0;
     details.forEach((result, index) => {
       if (result.status === "fulfilled") {
-        resolvedMap[toAdd[index].id] = result.value.productIds ?? [];
+        resolvedMap[toAdd[index].id] = (result.value.productIds ?? []).map(String);
       } else {
         failedCount += 1;
       }
@@ -1749,7 +1749,7 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
         description: description.trim() || undefined,
         thumbnail: thumbnail || undefined,
         productIds: allIncludedIds,
-        variantIds: allIncludedVariantIds,
+        variantIds: allIncludedVariantIds.map(Number),
         collectionIds: referencedCollectionIds,
         excludedCollectionIds,
         collectionRules: savedRules,
@@ -1827,12 +1827,12 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
             onAddVariants={() => openProductPicker({ type: "INCLUDE_VARIANTS" })}
             onRemoveProduct={(productId) => {
               setSelected((current) =>
-                current.filter((item) => item.id !== productId),
+                current.filter((item) => String(item.id) !== productId),
               );
               setAdditionalProductGroups((current) =>
                 current.map((group) => ({
                   ...group,
-                  products: group.products.filter((item) => item.id !== productId),
+                  products: group.products.filter((item) => String(item.id) !== productId),
                 })),
               );
             }}
@@ -2090,7 +2090,7 @@ export function CollectionBuilder({ collectionId }: { collectionId?: string }) {
                     <div className="divide-y divide-neutral-200">
                       {filteredGroups.map(({ product, variants }) => {
                         const parentThumb = resolveMediaUrl(imageOf(product));
-                        const allVariantIds = variants.map((v) => v.id);
+                        const allVariantIds = variants.map((v) => String(v.id));
                         const selectableIds = allVariantIds.filter(
                           (id) => !selectedVariantIds.has(id),
                         );

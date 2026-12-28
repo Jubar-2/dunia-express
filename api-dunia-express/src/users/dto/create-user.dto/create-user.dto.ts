@@ -1,12 +1,14 @@
+import { Type } from 'class-transformer';
 import {
+  IsInt,
   IsNotEmpty,
   IsString,
   MaxLength,
+  Min,
   MinLength,
   IsEmail,
   Matches,
   IsOptional,
-  IsUUID,
 } from 'class-validator';
 
 export class CreateUserDto {
@@ -43,7 +45,9 @@ export class CreateUserDto {
   @IsString()
   avatar?: string;
 
-  @IsUUID()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
   @IsOptional()
-  roll?: string;
+  roll?: number;
 }

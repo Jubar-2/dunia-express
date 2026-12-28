@@ -32,7 +32,7 @@ export function FormField({
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <label
             htmlFor={targetId}
-            className="block text-sm font-medium text-neutral-800"
+            className="block text-[13px] font-medium leading-snug tracking-[-0.005em] text-neutral-700"
           >
             {label}
             {required && <span className="ml-0.5 text-rose-500">*</span>}
@@ -42,9 +42,11 @@ export function FormField({
       )}
       {children}
       {helpText && !error && (
-        <p className="mt-1.5 text-xs text-neutral-400">{helpText}</p>
+        <p className="mt-1.5 text-[12px] leading-relaxed text-neutral-500">{helpText}</p>
       )}
-      {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
+      {error && (
+        <p className="mt-1.5 text-[12px] font-medium leading-snug text-rose-600">{error}</p>
+      )}
     </div>
   );
 }

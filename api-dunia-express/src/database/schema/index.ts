@@ -10,6 +10,7 @@ export * from './unit.schema.js';
 export * from './sub-unit.schema.js';
 export * from './unit-price.schema.js';
 export * from './products.schema.js';
+export * from './product-types.schema.js';
 export * from './product-variants.schema.js';
 export * from './product-costing.schema.js';
 export * from './product-variant-image.schema.js';

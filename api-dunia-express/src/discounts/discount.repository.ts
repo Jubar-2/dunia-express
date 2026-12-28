@@ -55,11 +55,11 @@ export interface DiscountRelatedWritePayload {
 export interface DiscountDetail extends Discount {
   codes: Array<{ id: string; discountId: string; code: string; createdAt: Date }>;
   targets: Array<{
-    id: string;
+    id: number;
     discountId: string;
     targetGroup: string;
-    productId: string | null;
-    variantId: string | null;
+    productId: number | null;
+    variantId: number | null;
     collectionId: string | null;
   }>;
   productRule: typeof discountProductRules.$inferSelect | null;
@@ -67,7 +67,7 @@ export interface DiscountDetail extends Discount {
   buyXGetYRule: typeof discountBuyXGetYRules.$inferSelect | null;
   freeShippingRule: typeof discountFreeShippingRules.$inferSelect | null;
   eligibility: {
-    id: string;
+    id: number;
     discountId: string;
     eligibilityType: string;
     customerIds: string[];
@@ -248,14 +248,14 @@ export class DiscountRepository {
       freeShippingRows.map((row) => [row.discountId, row]),
     );
 
-    const customersByEligibility = new Map<string, string[]>();
+    const customersByEligibility = new Map<number, string[]>();
     for (const row of customerRows) {
       const list = customersByEligibility.get(row.eligibilityId) ?? [];
       list.push(row.customerId);
       customersByEligibility.set(row.eligibilityId, list);
     }
 
-    const segmentsByEligibility = new Map<string, string[]>();
+    const segmentsByEligibility = new Map<number, string[]>();
     for (const row of segmentRows) {
       const list = segmentsByEligibility.get(row.eligibilityId) ?? [];
       list.push(row.segmentId);
@@ -371,8 +371,8 @@ export class DiscountRepository {
     targets: DiscountTargetDto[],
     tx?: DrizzleDB,
   ): Promise<{
-    missingProductIds: string[];
-    missingVariantIds: string[];
+    missingProductIds: number[];
+    missingVariantIds: number[];
     missingCollectionIds: string[];
   }> {
     const client = tx ?? this.db;

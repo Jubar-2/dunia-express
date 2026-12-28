@@ -1,15 +1,15 @@
-import { pgTable, unique, uuid } from 'drizzle-orm/pg-core';
+import { integer, pgTable, unique } from 'drizzle-orm/pg-core';
 import { roll } from './roll.schema.js';
 import { permission } from './permission.schema.js';
 
 export const rollJunction = pgTable(
   'roll_junction',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    rollId: uuid('roll_id')
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+    rollId: integer('roll_id')
       .notNull()
       .references(() => roll.id, { onDelete: 'cascade' }),
-    permissionId: uuid('permission_id')
+    permissionId: integer('permission_id')
       .notNull()
       .references(() => permission.id, { onDelete: 'cascade' }),
   },

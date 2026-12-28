@@ -26,8 +26,8 @@ export class UsersService {
       throw new ConflictException('User with this email already exists');
     }
 
-    let validatedRoleId: string | undefined;
-    if (data.roll) {
+    let validatedRoleId: number | undefined;
+    if (data.roll !== undefined && data.roll !== null) {
       const targetRole = await this.usersRepository.findRoleById(data.roll);
       if (!targetRole) {
         throw new BadRequestException('Invalid role ID');

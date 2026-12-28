@@ -1,5 +1,7 @@
 import {
+  bigint,
   index,
+  integer,
   pgTable,
   timestamp,
   unique,
@@ -13,11 +15,11 @@ import { collectionProductSourceTypeEnum } from './collection-product-sources.sc
 export const collectionVariants = pgTable(
   'collection_variants',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     collectionId: uuid('collection_id')
       .notNull()
       .references(() => collections.id, { onDelete: 'cascade' }),
-    variantId: uuid('variant_id')
+    variantId: bigint('variant_id', { mode: 'number' })
       .notNull()
       .references(() => productVariants.id, { onDelete: 'cascade' }),
     sourceType: collectionProductSourceTypeEnum('source_type')

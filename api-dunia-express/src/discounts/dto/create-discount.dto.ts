@@ -53,15 +53,19 @@ export class DiscountTargetDto {
   @IsEnum(discountTargetGroupEnum.enumValues)
   targetGroup: DiscountTargetGroup;
 
-  @ApiPropertyOptional({ format: 'uuid' })
+  @ApiPropertyOptional({ type: Number, example: 1 })
   @IsOptional()
-  @IsUUID('all')
-  productId?: string | null;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  productId?: number | null;
 
-  @ApiPropertyOptional({ format: 'uuid' })
+  @ApiPropertyOptional({ type: Number, example: 1 })
   @IsOptional()
-  @IsUUID('all')
-  variantId?: string | null;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  variantId?: number | null;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()

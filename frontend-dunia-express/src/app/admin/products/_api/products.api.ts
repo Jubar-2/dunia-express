@@ -5,8 +5,9 @@ export type ApiProductStatus = "ACTIVE" | "DRAFT" | "ARCHIVED";
 export type ApiProductType = "DIGITAL" | "PHYSICAL";
 
 export interface CreateProductVariantPayload {
-  id?: string;
+  id?: number;
   sku?: string | null;
+  barcode?: string | null;
   price: number;
   compareAtPrice?: number | null;
   quantity?: number;
@@ -67,6 +68,7 @@ export interface CreateProductPayload {
   price: number;
   compareAtPrice?: number;
   sku?: string | null;
+  featured?: boolean;
   status?: ApiProductStatus;
   productType?: ApiProductType;
   brandId?: string;
@@ -85,9 +87,10 @@ export interface CreateProductPayload {
 }
 
 export interface ApiProductVariant {
-  id: string;
-  productId: string;
+  id: number;
+  productId: number;
   sku: string | null;
+  barcode?: string | null;
   price: string;
   compareAtPrice: string | null;
   buyAmount?: string;
@@ -114,8 +117,8 @@ export interface ApiProductVariant {
 }
 
 export interface ApiProductImage {
-  id: string;
-  productId: string;
+  id: number;
+  productId: number;
   url: string;
   altText: string | null;
   isThumbnail: boolean;
@@ -153,15 +156,18 @@ export interface ApiCollection {
   title?: string;
   name?: string;
   slug?: string;
+  thumbnail?: string | null;
+  Thumbnail?: string | null;
+  image?: string | null;
 }
 
 export interface ApiTag {
-  id: string;
+  id: number;
   value: string;
 }
 
 export interface ApiProductDetail {
-  id: string;
+  id: number;
   userId: string;
   title: string;
   slug: string;
@@ -169,6 +175,7 @@ export interface ApiProductDetail {
   /** Legacy fields retained for existing read pages; current backend stores prices per variant. */
   regularPrice?: string;
   offerPrice?: string | null;
+  featured?: boolean;
   status: ApiProductStatus;
   productType: ApiProductType;
   brandId: string | null;
@@ -185,7 +192,7 @@ export interface ApiProductDetail {
   variants: ApiProductVariant[];
   images: ApiProductImage[];
   options?: ProductOptionPayload[];
-  tags?: Array<{ id: string; value: string }>;
+  tags?: Array<{ id: number; value: string }>;
   category?: ApiCategory | null;
   collections?: ApiCollection[];
 }
@@ -231,10 +238,10 @@ export async function createProduct(
 }
 
 export async function updateProduct(
-  id: string,
+  id: number | string,
   payload: UpdateProductPayload
 ): Promise<ApiProductDetail> {
-  return apiRequest<ApiProductDetail>(`/api/products/${encodeURIComponent(id)}`, {
+  return apiRequest<ApiProductDetail>(`/api/products/${encodeURIComponent(String(id))}`, {
     method: "PUT",
     body: payload,
   });
@@ -260,10 +267,10 @@ export async function fetchProducts(params?: {
 }
 
 export async function fetchProductByIdOrSlug(
-  idOrSlug: string
+  idOrSlug: number | string
 ): Promise<ApiProductDetail> {
   return apiRequest<ApiProductDetail>(
-    `/api/products/${encodeURIComponent(idOrSlug)}`,
+    `/api/products/${encodeURIComponent(String(idOrSlug))}`,
     { method: "GET" }
   );
 }

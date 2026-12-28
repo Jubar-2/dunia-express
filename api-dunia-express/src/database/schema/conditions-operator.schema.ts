@@ -1,4 +1,10 @@
-import { index, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  index,
+  integer,
+  pgTable,
+  timestamp,
+  varchar,
+} from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm/_relations';
 import { conditions } from './conditions.schema.js';
 import { conditionsAttributesOperator } from './conditions-attributes-operator.schema.js';
@@ -6,7 +12,7 @@ import { conditionsAttributesOperator } from './conditions-attributes-operator.s
 export const conditionsOperator = pgTable(
   'conditions_operator',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     operator: varchar('operator', { length: 100 }).notNull(),
     title: varchar('title', { length: 255 }).notNull(),
     value: varchar('value', { length: 100 }).notNull(),

@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Loader2, Trash2 } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, Loader2, Trash2, X } from "lucide-react";
 import {
   AdminEmptyState,
   AdminFooterLink,
@@ -20,9 +21,14 @@ import {
 import {
   createBrand,
   deleteBrand,
-  fetchBrandsPaginated,
   updateBrand,
+  type CreateBrandPayload,
+  type UpdateBrandPayload,
 } from "./_api/brands.api";
+import {
+  adminBrandsQueryKeys,
+  adminBrandsQueryOptions,
+} from "./_api/brands.queries";
 import type {
   Brand,
   BrandFeatured,
@@ -63,15 +69,11 @@ const DEFAULT_VISIBLE_COLUMNS = [
 ];
 
 const PAGE_LIMIT = 10;
+const TOAST_DURATION_MS = 4000;
 
 export default function BrandsPage() {
-  const [response, setResponse] = React.useState<{
-    key: string;
-    brands: Brand[];
-    total: number;
-    totalPages: number;
-    error: string;
-  } | null>(null);
+  const queryClient = useQueryClient();
+
   const [page, setPage] = React.useState(1);
   const [searchValue, setSearchValue] = React.useState("");
   const [debouncedSearch, setDebouncedSearch] = React.useState("");
@@ -81,14 +83,34 @@ export default function BrandsPage() {
     type: "success" | "error";
     text: string;
   } | null>(null);
-  const [refreshVersion, setRefreshVersion] = React.useState(0);
+  const [toastMessage, setToastMessage] = React.useState<string | null>(null);
+  const [isReloading, setIsReloading] = React.useState(false);
 
   const [isModalOpen, setIsModalOpen] = React.useState(false);
   const [editingBrand, setEditingBrand] = React.useState<Brand | null>(null);
-  const [saving, setSaving] = React.useState(false);
-
   const [deletingBrand, setDeletingBrand] = React.useState<Brand | null>(null);
-  const [deleting, setDeleting] = React.useState(false);
+
+  const toastTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevSearchRef = React.useRef("");
+
+  const showToast = React.useCallback((message: string) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToastMessage(message);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, TOAST_DURATION_MS);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const {
     visibleColumns,
@@ -106,8 +128,11 @@ export default function BrandsPage() {
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
-      setDebouncedSearch(searchValue);
-      setPage(1);
+      if (prevSearchRef.current !== searchValue) {
+        prevSearchRef.current = searchValue;
+        setDebouncedSearch(searchValue);
+        setPage(1);
+      }
     }, 300);
     return () => clearTimeout(timer);
   }, [searchValue]);
@@ -131,66 +156,82 @@ export default function BrandsPage() {
     return { sortBy: "name", sortOrder: "asc" };
   }, [activeSort]);
 
-  const requestKey = React.useMemo(
-    () =>
-      JSON.stringify([
-        page,
-        debouncedSearch,
-        statusFilter,
-        featuredFilter,
-        sortParams,
-        refreshVersion,
-      ]),
-    [page, debouncedSearch, statusFilter, featuredFilter, sortParams, refreshVersion],
-  );
-  const isCurrentResponse = response?.key === requestKey;
-  const loading = !isCurrentResponse;
-  const error = isCurrentResponse ? response.error : "";
-  const brands = isCurrentResponse ? response.brands : [];
-  const total = isCurrentResponse ? response.total : (response?.total ?? 0);
-  const totalPages = isCurrentResponse
-    ? response.totalPages
-    : (response?.totalPages ?? 1);
-
-  React.useEffect(() => {
-    const controller = new AbortController();
-
-    fetchBrandsPaginated({
+  const queryParams = React.useMemo(
+    () => ({
       page,
       limit: PAGE_LIMIT,
-      search: debouncedSearch,
+      search: debouncedSearch.trim() || undefined,
       status: statusFilter || undefined,
       featured: featuredFilter || undefined,
       sortBy: sortParams.sortBy,
       sortOrder: sortParams.sortOrder,
-      signal: controller.signal,
-    })
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setResponse({
-          key: requestKey,
-          brands: result.items,
-          total: result.meta.total,
-          totalPages: Math.max(1, result.meta.totalPages),
-          error: "",
-        });
-      })
-      .catch((err) => {
-        if (controller.signal.aborted) return;
-        setResponse({
-          key: requestKey,
-          brands: [],
-          total: 0,
-          totalPages: 1,
-          error:
-            err instanceof Error && err.message.trim()
-              ? err.message
-              : "Brands could not be loaded. Please try again.",
-        });
-      });
+    }),
+    [page, debouncedSearch, statusFilter, featuredFilter, sortParams],
+  );
 
-    return () => controller.abort();
-  }, [page, debouncedSearch, statusFilter, featuredFilter, sortParams, requestKey]);
+  const brandsQuery = useQuery(adminBrandsQueryOptions(queryParams));
+
+  const hasCachedData = brandsQuery.data !== undefined;
+  const loading = brandsQuery.isPending && !hasCachedData;
+  const error =
+    !hasCachedData && brandsQuery.isError
+      ? brandsQuery.error instanceof Error && brandsQuery.error.message.trim()
+        ? brandsQuery.error.message
+        : "Brands could not be loaded. Please try again."
+      : "";
+  const brands = brandsQuery.data?.items ?? [];
+  const total = brandsQuery.data?.meta.total ?? 0;
+  const totalPages = Math.max(1, brandsQuery.data?.meta.totalPages ?? 1);
+  const isFetchingOrReloading = isReloading || brandsQuery.isFetching;
+
+  const invalidateBrands = React.useCallback(async () => {
+    await queryClient.invalidateQueries({
+      queryKey: adminBrandsQueryKeys.all,
+      refetchType: "active",
+    });
+  }, [queryClient]);
+
+  const createBrandMutation = useMutation({
+    mutationFn: (payload: CreateBrandPayload) => createBrand(payload),
+    onSuccess: async () => {
+      await invalidateBrands();
+      setNotice({ type: "success", text: "Brand created successfully." });
+    },
+  });
+
+  const updateBrandMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: UpdateBrandPayload }) =>
+      updateBrand(id, payload),
+    onSuccess: async () => {
+      await invalidateBrands();
+      setNotice({ type: "success", text: "Brand updated successfully." });
+    },
+  });
+
+  const deleteBrandMutation = useMutation({
+    mutationFn: (id: string) => deleteBrand(id),
+    onSuccess: async () => {
+      setNotice({ type: "success", text: "Brand deleted successfully." });
+      setDeletingBrand(null);
+      if (brands.length === 1 && page > 1) {
+        setPage((p) => p - 1);
+      }
+      await invalidateBrands();
+    },
+    onError: (err) => {
+      setDeletingBrand(null);
+      setNotice({
+        type: "error",
+        text:
+          err instanceof Error && err.message.trim()
+            ? err.message
+            : "Could not delete brand. Please try again.",
+      });
+    },
+  });
+
+  const saving = createBrandMutation.isPending || updateBrandMutation.isPending;
+  const deleting = deleteBrandMutation.isPending;
 
   const { checked, allChecked, someChecked, toggleAll, toggleOne } =
     useTableSelection(brands.length);
@@ -205,11 +246,30 @@ export default function BrandsPage() {
     setIsModalOpen(true);
   };
 
+  const handleReload = React.useCallback(async () => {
+    if (!hasCachedData || isReloading || brandsQuery.isFetching) return;
+    setIsReloading(true);
+    setNotice(null);
+    try {
+      const result = await brandsQuery.refetch({ cancelRefetch: false });
+      if (result.status === "success" && !result.isError) {
+        showToast("All data is loaded");
+      } else {
+        const message =
+          result.error instanceof Error && result.error.message.trim()
+            ? result.error.message
+            : "Brands could not be reloaded. Please try again.";
+        setNotice({ type: "error", text: message });
+      }
+    } finally {
+      setIsReloading(false);
+    }
+  }, [hasCachedData, isReloading, brandsQuery, showToast]);
+
   const handleSaveBrand = async (
     formData: BrandFormData,
     editingId?: string,
   ) => {
-    setSaving(true);
     setNotice(null);
     const payload = {
       name: formData.name,
@@ -219,56 +279,35 @@ export default function BrandsPage() {
       featured: formData.featured,
     };
 
-    try {
-      if (editingId) {
-        await updateBrand(editingId, payload);
-        setNotice({ type: "success", text: "Brand updated successfully." });
-      } else {
-        await createBrand(payload);
-        setNotice({ type: "success", text: "Brand created successfully." });
-      }
-      setRefreshVersion((v) => v + 1);
-    } finally {
-      setSaving(false);
+    if (editingId) {
+      await updateBrandMutation.mutateAsync({ id: editingId, payload });
+    } else {
+      await createBrandMutation.mutateAsync(payload);
     }
   };
 
-  const handleConfirmDelete = async () => {
+  const handleConfirmDelete = () => {
     if (!deletingBrand || deleting) return;
-    setDeleting(true);
     setNotice(null);
-    try {
-      await deleteBrand(deletingBrand.id);
-      setNotice({ type: "success", text: "Brand deleted successfully." });
-      setDeletingBrand(null);
-      if (brands.length === 1 && page > 1) {
-        setPage((p) => p - 1);
-      } else {
-        setRefreshVersion((v) => v + 1);
-      }
-    } catch (err) {
-      setDeletingBrand(null);
-      setNotice({
-        type: "error",
-        text:
-          err instanceof Error && err.message.trim()
-            ? err.message
-            : "Could not delete brand. Please try again.",
-      });
-    } finally {
-      setDeleting(false);
-    }
+    deleteBrandMutation.mutate(deletingBrand.id);
   };
 
-  const hasFilters = Boolean(debouncedSearch || statusFilter || featuredFilter);
-  const isCompletelyEmpty = !loading && !error && brands.length === 0 && !hasFilters;
-  const hasDeleteBlockers = deletingBrand !== null && deletingBrand.productsCount > 0;
+  const hasFilters = Boolean(debouncedSearch.trim() || statusFilter || featuredFilter);
+  const isCompletelyEmpty =
+    !loading && !error && hasCachedData && brands.length === 0 && !hasFilters;
+  const hasDeleteBlockers =
+    deletingBrand !== null && deletingBrand.productsCount > 0;
 
   return (
     <div className="w-full px-8 py-6 text-sm text-neutral-900">
       <BrandHeader
         onAddBrand={handleOpenAddModal}
         isDataAvailable={total > 0 || !isCompletelyEmpty}
+        onReload={() => {
+          void handleReload();
+        }}
+        canReload={hasCachedData}
+        isReloading={isFetchingOrReloading && hasCachedData}
       />
 
       {notice && (
@@ -295,7 +334,9 @@ export default function BrandsPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {(["", "active", "inactive"] as const).map((st) => {
-              const label = st ? st.charAt(0).toUpperCase() + st.slice(1) : "All statuses";
+              const label = st
+                ? st.charAt(0).toUpperCase() + st.slice(1)
+                : "All statuses";
               const isActive = statusFilter === st;
               return (
                 <button
@@ -318,7 +359,10 @@ export default function BrandsPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <label htmlFor="brand-featured-filter" className="text-xs text-neutral-500">
+            <label
+              htmlFor="brand-featured-filter"
+              className="text-xs text-neutral-500"
+            >
               Featured:
             </label>
             <select
@@ -371,7 +415,9 @@ export default function BrandsPage() {
             <p className="text-sm text-rose-600">{error}</p>
             <button
               type="button"
-              onClick={() => setRefreshVersion((v) => v + 1)}
+              onClick={() => {
+                void brandsQuery.refetch();
+              }}
               className="mt-3 rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
             >
               Retry
@@ -417,7 +463,7 @@ export default function BrandsPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={page <= 1 || loading}
+                  disabled={page <= 1 || isFetchingOrReloading}
                   onClick={() => setPage((p) => p - 1)}
                   className="rounded-md border border-neutral-300 px-2.5 py-1 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -428,7 +474,7 @@ export default function BrandsPage() {
                 </span>
                 <button
                   type="button"
-                  disabled={page >= totalPages || loading}
+                  disabled={page >= totalPages || isFetchingOrReloading}
                   onClick={() => setPage((p) => p + 1)}
                   className="rounded-md border border-neutral-300 px-2.5 py-1 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -507,6 +553,31 @@ export default function BrandsPage() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+          <span>{toastMessage}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => {
+              if (toastTimerRef.current) {
+                clearTimeout(toastTimerRef.current);
+                toastTimerRef.current = null;
+              }
+              setToastMessage(null);
+            }}
+            className="ml-1 rounded p-0.5 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
     </div>

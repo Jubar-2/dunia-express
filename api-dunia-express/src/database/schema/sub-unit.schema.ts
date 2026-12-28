@@ -1,12 +1,18 @@
-import { index, pgTable, unique, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  index,
+  integer,
+  pgTable,
+  unique,
+  varchar,
+} from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm/_relations';
 import { unit } from './unit.schema.js';
 
 export const subUnit = pgTable(
   'sub_unit',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    unitId: uuid('unit_id')
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+    unitId: integer('unit_id')
       .notNull()
       .references(() => unit.id, { onDelete: 'cascade' }),
     name: varchar('name', { length: 50 }).notNull(),

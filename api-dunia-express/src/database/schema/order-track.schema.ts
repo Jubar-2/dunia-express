@@ -1,16 +1,16 @@
 import { relations } from 'drizzle-orm/_relations';
-import { index, pgTable, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, integer, pgTable, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { orders } from './orders.schema.js';
 import { orderStatus } from './order-status.schema.js';
 
 export const orderTrack = pgTable(
   'order_track',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     orderId: uuid('order_id')
       .notNull()
       .references(() => orders.id, { onDelete: 'cascade' }),
-    statusId: uuid('status_id')
+    statusId: integer('status_id')
       .notNull()
       .references(() => orderStatus.id, { onDelete: 'restrict' }),
     createdAt: timestamp('created_at', { withTimezone: true })

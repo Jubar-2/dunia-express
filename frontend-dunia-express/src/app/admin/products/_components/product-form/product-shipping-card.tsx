@@ -49,7 +49,7 @@ export function ProductShippingCard({
       title="Shipping"
       headerAction={
         <div className="flex items-center gap-2">
-          <span className="text-xs text-neutral-500">Physical product</span>
+          <span className="text-[12.5px] font-medium text-neutral-600">Physical product</span>
           <Switch
             checked={isPhysicalProduct}
             onCheckedChange={onPhysicalProductChange}
@@ -108,7 +108,7 @@ export function ProductShippingCard({
             <button
               type="button"
               onClick={() => setShowCustoms(!showCustoms)}
-              className="flex items-center gap-1.5 text-xs font-medium text-neutral-600 hover:text-neutral-900 transition-colors"
+              className="flex items-center gap-1.5 text-[12.5px] font-medium text-neutral-600 hover:text-neutral-900 transition-colors"
             >
               <ChevronDown
                 className={`h-3.5 w-3.5 transition-transform ${
@@ -141,7 +141,7 @@ export function ProductShippingCard({
           </div>
         </div>
       ) : (
-        <p className="text-xs text-neutral-500 py-1">
+        <p className="py-1 text-[12.5px] leading-relaxed text-neutral-500">
           Customers won&apos;t enter shipping details or pay for shipping at checkout.
         </p>
       )}

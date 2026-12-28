@@ -1,4 +1,11 @@
-import { index, pgEnum, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  timestamp,
+  varchar,
+} from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm/_relations';
 import { conditions } from './conditions.schema.js';
 import { conditionsAttributesOperator } from './conditions-attributes-operator.schema.js';
@@ -11,7 +18,7 @@ export const conditionsAttributeDataTypeEnum = pgEnum(
 export const conditionsAttributes = pgTable(
   'conditions_attributes',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     attributeName: varchar('attribute_name', { length: 255 }).notNull(),
     label: varchar('label', { length: 100 }).notNull().unique(),
     dataType: conditionsAttributeDataTypeEnum('data_type'),

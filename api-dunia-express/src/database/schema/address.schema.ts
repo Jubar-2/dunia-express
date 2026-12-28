@@ -3,7 +3,6 @@ import {
   integer,
   pgEnum,
   pgTable,
-  serial,
   text,
 } from 'drizzle-orm/pg-core';
 
@@ -12,7 +11,7 @@ export const addressTypeEnum = pgEnum('address_type', ['HOME', 'OFFICE']);
 export const address = pgTable(
   'address',
   {
-    id: serial('id').primaryKey().unique().notNull(),
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     countryId: integer('country_id'),
     divisionId: integer('division_id'),
     districtId: integer('district_id'),

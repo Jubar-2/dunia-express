@@ -1,6 +1,8 @@
 import {
+  bigint,
+  boolean,
   index,
-  decimal,
+  integer,
   pgEnum,
   pgTable,
   text,
@@ -11,6 +13,7 @@ import {
 import { relations } from 'drizzle-orm/_relations';
 import { users } from './users.schema.js';
 import { brands } from './brand.schema.js';
+import { productTypes } from './product-types.schema.js';
 import { setCategory } from './set-category.schema.js';
 import { productVariants } from './product-variants.schema.js';
 import { productImages } from './product-images.schema.js';
@@ -28,15 +31,20 @@ export const productTypeEnum = pgEnum('product_type', ['DIGITAL', 'PHYSICAL']);
 export const products = pgTable(
   'products',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
     userId: uuid('user_id')
       .references(() => users.id, {
         onDelete: 'set null',
       })
       .notNull(),
+    productTypeId: integer('product_type_id').references(
+      () => productTypes.id,
+      { onDelete: 'set null' },
+    ),
     title: varchar('title', { length: 255 }).notNull(),
     slug: varchar('slug', { length: 255 }).notNull().unique(),
     description: text('description'),
+    featured: boolean('featured').default(false).notNull(),
     status: productStatusEnum('status').default('DRAFT').notNull(),
     productType: productTypeEnum('product_type').default('PHYSICAL').notNull(),
     brandId: uuid('brand_id').references(() => brands.id, {
@@ -68,6 +76,7 @@ export const products = pgTable(
     index('products_brand_id_idx').on(t.brandId),
     index('products_status_idx').on(t.status),
     index('products_product_type_idx').on(t.productType),
+    index('products_product_type_id_idx').on(t.productTypeId),
   ],
 );
 
@@ -79,6 +88,10 @@ export const productsRelations = relations(products, ({ one, many }) => ({
   brand: one(brands, {
     fields: [products.brandId],
     references: [brands.id],
+  }),
+  productTypeRef: one(productTypes, {
+    fields: [products.productTypeId],
+    references: [productTypes.id],
   }),
   setCategories: many(setCategory),
   variants: many(productVariants),

@@ -46,8 +46,8 @@ describe('CollectionController', () => {
             priority: 1,
             conditions: [
               {
-                attributeId: 'attr-1',
-                operatorId: 'op-1',
+                attributeId: 1,
+                operatorId: 1,
                 value: 'Shoes',
               },
             ],

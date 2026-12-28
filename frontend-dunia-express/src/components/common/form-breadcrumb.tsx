@@ -55,7 +55,7 @@ export function FormBreadcrumb({
 
         {!parentLabel && <ChevronRight className="h-3.5 w-3.5" />}
 
-        <h1 className="text-[18px] font-semibold text-[#303030] tracking-tight">
+        <h1 className="font-sans text-[20px] font-semibold leading-tight tracking-[-0.02em] text-neutral-950">
           {title}
         </h1>
       </div>

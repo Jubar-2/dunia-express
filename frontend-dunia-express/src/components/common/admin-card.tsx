@@ -34,19 +34,21 @@ export function AdminCard({
       {hasHeader && (
         <div
           className={cn(
-            "mb-3 flex items-center justify-between gap-2",
+            "mb-4 flex items-center justify-between gap-2",
             subtitle ? "items-start" : "items-center",
             headerClassName
           )}
         >
           <div>
             {title && (
-              <h2 className="font-medium text-neutral-900 leading-snug">
+              <h2 className="font-sans text-[15px] font-semibold leading-snug tracking-[-0.01em] text-neutral-900">
                 {title}
               </h2>
             )}
             {subtitle && (
-              <p className="mt-0.5 text-xs text-neutral-500">{subtitle}</p>
+              <p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-500">
+                {subtitle}
+              </p>
             )}
           </div>
           {headerAction && (

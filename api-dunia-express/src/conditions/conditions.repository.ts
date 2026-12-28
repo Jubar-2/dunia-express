@@ -16,7 +16,7 @@ export interface JoinedAttributeOperatorRow {
     'id' | 'attributeName' | 'label' | 'dataType'
   >;
   operator: {
-    id: string;
+    id: number;
     name: string;
     label: string;
   } | null;
@@ -78,7 +78,7 @@ export class ConditionsRepository {
 
   async findTagOptions(
     limit = 10,
-  ): Promise<Array<{ id: string; value: string }>> {
+  ): Promise<Array<{ id: number; value: string }>> {
     return this.db
       .select({
         id: tagList.id,

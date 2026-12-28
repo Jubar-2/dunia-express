@@ -1,5 +1,5 @@
 import { relations } from 'drizzle-orm/_relations';
-import { index, pgEnum, pgTable, uuid } from 'drizzle-orm/pg-core';
+import { index, integer, pgEnum, pgTable } from 'drizzle-orm/pg-core';
 import { collectionProducts } from './collection-products.schema.js';
 
 export const collectionProductSourceTypeEnum = pgEnum(
@@ -10,8 +10,8 @@ export const collectionProductSourceTypeEnum = pgEnum(
 export const collectionProductSources = pgTable(
   'collection_product_sources',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    collectionProductId: uuid('collection_product_id')
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+    collectionProductId: integer('collection_product_id')
       .notNull()
       .references(() => collectionProducts.id, { onDelete: 'cascade' }),
     sourceType: collectionProductSourceTypeEnum('source_type').notNull(),

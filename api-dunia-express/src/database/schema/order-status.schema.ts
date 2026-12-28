@@ -1,9 +1,9 @@
 import { relations } from 'drizzle-orm/_relations';
-import { pgTable, uuid, varchar } from 'drizzle-orm/pg-core';
+import { integer, pgTable, varchar } from 'drizzle-orm/pg-core';
 import { orderTrack } from './order-track.schema.js';
 
 export const orderStatus = pgTable('order_status', {
-  id: uuid('id').defaultRandom().primaryKey(),
+  id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
   statusName: varchar('status_name', { length: 100 }).notNull().unique(),
   label: varchar('label', { length: 100 }).notNull().unique(),
 });

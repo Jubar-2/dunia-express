@@ -2,11 +2,13 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -18,22 +20,26 @@ import { CreateCollectionRuleDto } from './collectionRule.dto.js';
 
 export class UpdateCollectionDto {
   @ApiPropertyOptional({
-    type: [String],
+    type: [Number],
     description: 'Replace manually included product IDs for the collection',
   })
   @IsOptional()
   @IsArray()
-  @IsUUID('4', { each: true })
-  productIds?: string[];
+  @Type(() => Number)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  productIds?: number[];
 
   @ApiPropertyOptional({
-    type: [String],
+    type: [Number],
     description: 'Replace manually included variant IDs for the collection',
   })
   @IsOptional()
   @IsArray()
-  @IsUUID('4', { each: true })
-  variantIds?: string[];
+  @Type(() => Number)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  variantIds?: number[];
 
   @ApiPropertyOptional({
     type: [String],

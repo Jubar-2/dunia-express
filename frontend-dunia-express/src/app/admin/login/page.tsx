@@ -6,13 +6,16 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff, LoaderCircle, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { fetchCurrentUser } from "@/app/auth/_api/auth.api";
-import { loginAdmin } from "@/app/admin/products/_api/products.api";
+import { useAdminAuthStore } from "@/stores/admin-auth.store";
 import DuniaLogo from "@/assets/logo/DuniaLogo.png";
 
 function getPostLoginPath(): string {
   const requestedPath = new URLSearchParams(window.location.search).get("next");
-  if (requestedPath?.startsWith("/") && !requestedPath.startsWith("//")) {
+  if (
+    requestedPath?.startsWith("/") &&
+    !requestedPath.startsWith("//") &&
+    !requestedPath.startsWith("/admin/login")
+  ) {
     return requestedPath;
   }
   return "/admin";
@@ -20,6 +23,9 @@ function getPostLoginPath(): string {
 
 export default function LoginPage() {
   const router = useRouter();
+  const checkAuth = useAdminAuthStore((state) => state.checkAuth);
+  const login = useAdminAuthStore((state) => state.login);
+
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
@@ -30,12 +36,11 @@ export default function LoginPage() {
   React.useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    fetchCurrentUser(controller.signal)
-      .then(() => {
-        if (active) router.replace("/admin");
-      })
-      .catch(() => {
-        // No active session; show the sign-in form.
+    void checkAuth(controller.signal)
+      .then((authenticated) => {
+        if (active && authenticated) {
+          router.replace("/admin");
+        }
       })
       .finally(() => {
         if (active) setCheckingSession(false);
@@ -44,17 +49,21 @@ export default function LoginPage() {
       active = false;
       controller.abort();
     };
-  }, [router]);
+  }, [checkAuth, router]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setIsSubmitting(true);
     try {
-      await loginAdmin(email.trim(), password);
+      await login(email.trim(), password);
       router.replace(getPostLoginPath());
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to sign in. Please try again.");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Unable to sign in. Please try again.",
+      );
     } finally {
       setIsSubmitting(false);
     }

@@ -154,7 +154,7 @@ export function CollectionItemsCard({
   useEffect(() => {
     const prevIds = prevProductIdsRef.current;
     const currentKeys = resolvedItems.map(
-      (item) => item.itemKey ?? item.product.id,
+      (item) => item.itemKey ?? String(item.product.id),
     );
     const addedIds = currentKeys.filter((id) => !prevIds.has(id));
 
@@ -435,8 +435,8 @@ export function CollectionItemsCard({
                     aria-label={`Remove ${product.title}`}
                     onClick={() =>
                       item.itemType === "VARIANT"
-                        ? onRemoveVariant?.(product.id)
-                        : onRemoveProduct?.(product.id)
+                        ? onRemoveVariant?.(String(product.id))
+                        : onRemoveProduct?.(String(product.id))
                     }
                     className="shrink-0 rounded-full p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900"
                   >
@@ -460,7 +460,7 @@ export function CollectionItemsCard({
           {resolvedItems.length > 0
             ? resolvedItems.map((item) => {
                 const { product, isManual } = item;
-                const itemKey = item.itemKey ?? product.id;
+                const itemKey = item.itemKey ?? String(product.id);
                 const isFloating = floatingProductIds.has(itemKey);
                 const thumb = imageOf(product);
                 const showImage = Boolean(thumb) && !failedImageUrls.has(thumb);
@@ -493,8 +493,8 @@ export function CollectionItemsCard({
                         aria-label={`Remove ${product.title}`}
                         onClick={() =>
                           item.itemType === "VARIANT"
-                            ? onRemoveVariant?.(product.id)
-                            : onRemoveProduct?.(product.id)
+                            ? onRemoveVariant?.(String(product.id))
+                            : onRemoveProduct?.(String(product.id))
                         }
                         className="absolute right-3 top-3 z-10 rounded-full bg-white/90 p-1 text-neutral-500 shadow-sm hover:bg-neutral-100 hover:text-neutral-900"
                       >

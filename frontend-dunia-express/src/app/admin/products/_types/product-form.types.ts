@@ -8,6 +8,7 @@ export interface ProductVariantOption {
 export interface ProductVariantInput {
   id?: string;
   sku: string;
+  barcode?: string;
   price: string;
   compareAtPrice?: string;
   quantity: string;
@@ -60,6 +61,7 @@ export interface ProductFormValues {
   countryOfOrigin: string;
   hsCode: string;
   status: "active" | "draft" | "archived";
+  featured: boolean;
   salesChannels: string[];
   productType: string;
   vendor: string;
@@ -101,8 +103,9 @@ export const INITIAL_PRODUCT_FORM_VALUES: ProductFormValues = {
   countryOfOrigin: "",
   hsCode: "",
   status: "active",
+  featured: false,
   salesChannels: ["online-store", "pos"],
-  productType: "Face Wash",
+  productType: "",
   vendor: "",
   collections: [],
   tags: [],

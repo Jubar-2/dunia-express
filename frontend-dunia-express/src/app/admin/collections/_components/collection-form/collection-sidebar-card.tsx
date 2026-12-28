@@ -633,7 +633,7 @@ function ExcludeGroupSection({
                     <button
                       type="button"
                       aria-label={`Remove ${product.title} from Exclude`}
-                      onClick={() => onRemoveProduct(product.id)}
+                      onClick={() => onRemoveProduct(String(product.id))}
                       className="shrink-0 rounded p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
                     >
                       <X className="h-3 w-3" />
@@ -934,7 +934,7 @@ function ProductsRuleCard({
                         <button
                           type="button"
                           aria-label={`Remove ${product.title}`}
-                          onClick={() => onRemoveProduct(product.id)}
+                          onClick={() => onRemoveProduct(String(product.id))}
                           className="shrink-0 rounded p-0.5 text-neutral-400 hover:bg-neutral-200/70 hover:text-neutral-700"
                         >
                           <X className="h-3 w-3" />

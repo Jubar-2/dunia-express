@@ -2,11 +2,13 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -17,17 +19,21 @@ import {
 import { CreateCollectionRuleDto } from './collectionRule.dto.js';
 
 export class CreateCollectionDto {
-  @ApiPropertyOptional({ type: [String], description: 'Product IDs to associate with the collection' })
+  @ApiPropertyOptional({ type: [Number], description: 'Product IDs to associate with the collection' })
   @IsOptional()
   @IsArray()
-  @IsUUID('4', { each: true })
-  productIds?: string[];
+  @Type(() => Number)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  productIds?: number[];
 
-  @ApiPropertyOptional({ type: [String], description: 'Variant IDs to manually associate with the collection' })
+  @ApiPropertyOptional({ type: [Number], description: 'Variant IDs to manually associate with the collection' })
   @IsOptional()
   @IsArray()
-  @IsUUID('4', { each: true })
-  variantIds?: string[];
+  @Type(() => Number)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  variantIds?: number[];
 
   @ApiPropertyOptional({ type: [String], description: 'Existing collections to include as sources' })
   @IsOptional()

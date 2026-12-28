@@ -47,7 +47,7 @@ describe('DiscountService', () => {
     ],
     targets: [],
     productRule: {
-      id: '33333333-3333-4333-8333-333333333333',
+      id: 1,
       discountId: '11111111-1111-4111-8111-111111111111',
       valueType: 'PERCENTAGE',
       value: '20',
@@ -57,7 +57,7 @@ describe('DiscountService', () => {
     buyXGetYRule: null,
     freeShippingRule: null,
     eligibility: {
-      id: '44444444-4444-4444-8444-444444444444',
+      id: 1,
       discountId: '11111111-1111-4111-8111-111111111111',
       eligibilityType: 'EVERYONE',
       customerIds: [],
@@ -328,7 +328,7 @@ describe('DiscountService', () => {
 
     it('rejects missing target references', async () => {
       repository.validateTargetReferences.mockResolvedValue({
-        missingProductIds: ['55555555-5555-4555-8555-555555555555'],
+        missingProductIds: [999],
         missingVariantIds: [],
         missingCollectionIds: [],
       });
@@ -346,7 +346,7 @@ describe('DiscountService', () => {
           targets: [
             {
               targetGroup: 'PRODUCT',
-              productId: '55555555-5555-4555-8555-555555555555',
+              productId: 999,
             },
           ],
         }),

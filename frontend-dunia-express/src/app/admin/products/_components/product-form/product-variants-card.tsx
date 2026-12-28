@@ -1,10 +1,15 @@
 import * as React from "react";
+import { Image as ImageIcon, Plus, Trash2, X } from "lucide-react";
 import { AdminCard } from "@/components/common/admin-card";
-import { Plus, Trash2, X } from "lucide-react";
+import type { MediaItem } from "@/components/common/media-upload";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { resolveMediaUrl } from "@/lib/api-client";
 import type { ProductVariantInput } from "../../_types/product-form.types";
+import {
+  VariantImagePickerModal,
+  type SelectedVariantImage,
+} from "./variant-image-picker-modal";
 
 export interface VariantOptionItem {
   id: string;
@@ -15,6 +20,7 @@ export interface VariantOptionItem {
 export interface ProductVariantsCardProps {
   defaultPrice?: string;
   variants?: ProductVariantInput[];
+  productMedia?: MediaItem[];
   initialOptions?: VariantOptionItem[];
   onOptionsChange?: (options: VariantOptionItem[]) => void;
   onVariantsChange?: (variants: ProductVariantInput[]) => void;
@@ -33,9 +39,79 @@ function buildCombinations(options: VariantOptionItem[]): string[] {
   );
 }
 
+function VariantImageCell({
+  variant,
+  label,
+  onOpenPicker,
+  onRemove,
+}: {
+  variant: ProductVariantInput;
+  label: string;
+  onOpenPicker: () => void;
+  onRemove: () => void;
+}) {
+  const filePreviewUrl = React.useMemo(
+    () => (variant.imageFile ? URL.createObjectURL(variant.imageFile) : null),
+    [variant.imageFile],
+  );
+
+  React.useEffect(() => {
+    if (!filePreviewUrl) return;
+    return () => {
+      URL.revokeObjectURL(filePreviewUrl);
+    };
+  }, [filePreviewUrl]);
+
+  const previewUrl =
+    filePreviewUrl ?? (variant.image ? resolveMediaUrl(variant.image) : null);
+
+  if (previewUrl) {
+    return (
+      <div className="group relative h-10 w-10">
+        <button
+          type="button"
+          onClick={onOpenPicker}
+          aria-label={`Change image for ${label}`}
+          title={`Change image for ${label}`}
+          className="h-10 w-10 cursor-pointer overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50 transition-all hover:border-neutral-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={previewUrl}
+            alt={label}
+            className="h-full w-full object-cover"
+          />
+        </button>
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remove image from ${label}`}
+          title="Remove image"
+          className="absolute -right-1.5 -top-1.5 flex h-4.5 w-4.5 cursor-pointer items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-500 opacity-0 shadow-xs transition-all hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          <X className="h-2.5 w-2.5" />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onOpenPicker}
+      aria-label={`Select image for ${label}`}
+      title={`Select image for ${label}`}
+      className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-dashed border-neutral-300 bg-white text-neutral-500 transition-colors hover:border-neutral-400 hover:bg-neutral-50 hover:text-neutral-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
+    >
+      <ImageIcon className="h-4.5 w-4.5" strokeWidth={1.75} />
+    </button>
+  );
+}
+
 export function ProductVariantsCard({
   defaultPrice = "0.00",
   variants = [],
+  productMedia = [],
   initialOptions,
   onOptionsChange,
   onVariantsChange,
@@ -48,6 +124,9 @@ export function ProductVariantsCard({
   const [newValueByOption, setNewValueByOption] = React.useState<
     Record<string, string>
   >({});
+  const [pickerVariantIdx, setPickerVariantIdx] = React.useState<number | null>(
+    null,
+  );
 
   const syncVariantsFromOptions = React.useCallback(
     (nextOptions: VariantOptionItem[]) => {
@@ -59,6 +138,7 @@ export function ProductVariantsCard({
           existing ?? {
             label,
             sku: "",
+            barcode: "",
             price: defaultPrice || "0.00",
             quantity: "0",
           }
@@ -110,6 +190,30 @@ export function ProductVariantsCard({
     syncVariantsFromOptions(next);
   }
 
+  function handleSelectVariantImage(selected: SelectedVariantImage) {
+    if (pickerVariantIdx === null) return;
+    onVariantsChange?.(
+      variants.map((variant, idx) => {
+        if (idx !== pickerVariantIdx) return variant;
+        if (selected.file) {
+          return {
+            ...variant,
+            imageFile: selected.file,
+            image: null,
+          };
+        }
+        return {
+          ...variant,
+          image: selected.url,
+          imageFile: undefined,
+        };
+      }),
+    );
+  }
+
+  const activePickerVariant =
+    pickerVariantIdx !== null ? variants[pickerVariantIdx] ?? null : null;
+
   return (
     <AdminCard title="Variants">
       {!hasVariants ? (
@@ -119,7 +223,7 @@ export function ProductVariantsCard({
             setHasVariants(true);
             syncVariantsFromOptions(options);
           }}
-          className="flex items-center gap-1.5 text-sm font-medium text-neutral-700 hover:text-neutral-900 transition-colors"
+          className="flex items-center gap-1.5 text-[13px] font-medium text-neutral-700 hover:text-neutral-900 transition-colors"
         >
           <Plus className="h-4 w-4" />
           Add options like size or color
@@ -204,113 +308,123 @@ export function ProductVariantsCard({
           ))}
 
           {variants.length > 0 && (
-            <div className="overflow-hidden rounded-lg border border-neutral-200">
+            <div className="overflow-x-auto rounded-lg border border-neutral-200">
               <table className="w-full text-left text-xs">
                 <thead className="bg-neutral-50 text-neutral-500 border-b border-neutral-200">
                   <tr>
                     <th className="px-3 py-2 font-medium">Variant</th>
                     <th className="px-3 py-2 font-medium">SKU</th>
+                    <th className="px-3 py-2 font-medium">Barcode</th>
                     <th className="px-3 py-2 font-medium">Price</th>
                     <th className="px-3 py-2 font-medium">Quantity</th>
-                    <th className="px-3 py-2 font-medium">Variant image</th>
+                    <th className="px-3 py-2 font-medium text-center">Variant image</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 bg-white">
-                  {variants.map((variant, idx) => (
-                    <tr key={variant.label || idx}>
-                      <td className="px-3 py-2 font-medium text-neutral-800">
-                        {variant.label || `Variant ${idx + 1}`}
-                      </td>
-                      <td className="px-3 py-2">
-                        <Input
-                          value={variant.sku}
-                          onChange={(e) => {
-                            const next = variants.map((v, i) =>
-                              i === idx ? { ...v, sku: e.target.value } : v
-                            );
-                            onVariantsChange?.(next);
-                          }}
-                          className="h-7 text-xs border-neutral-300"
-                          aria-invalid={Boolean(fieldErrors[`variants.${idx}.sku`])}
-                        />
-                        {fieldErrors[`variants.${idx}.sku`] && <span className="mt-1 block text-[10px] text-rose-600">{fieldErrors[`variants.${idx}.sku`]}</span>}
-                      </td>
-                      <td className="px-3 py-2">
-                        <Input
-                          value={variant.price}
-                          onChange={(e) => {
-                            const next = variants.map((v, i) =>
-                              i === idx ? { ...v, price: e.target.value } : v
-                            );
-                            onVariantsChange?.(next);
-                          }}
-                          className="h-7 w-24 text-xs border-neutral-300"
-                          aria-invalid={Boolean(fieldErrors[`variants.${idx}.price`])}
-                        />
-                        {fieldErrors[`variants.${idx}.price`] && <span className="mt-1 block text-[10px] text-rose-600">{fieldErrors[`variants.${idx}.price`]}</span>}
-                      </td>
-                      <td className="px-3 py-2">
-                        <Input
-                          type="number"
-                          min={0}
-                          value={variant.quantity}
-                          onChange={(e) => {
-                            const next = variants.map((v, i) =>
-                              i === idx ? { ...v, quantity: e.target.value } : v
-                            );
-                            onVariantsChange?.(next);
-                          }}
-                          className="h-7 w-20 text-xs border-neutral-300"
-                          aria-invalid={Boolean(fieldErrors[`variants.${idx}.quantity`])}
-                        />
-                        {fieldErrors[`variants.${idx}.quantity`] && <span className="mt-1 block text-[10px] text-rose-600">{fieldErrors[`variants.${idx}.quantity`]}</span>}
-                      </td>
-                      <td className="px-3 py-2">
-                        {variant.image && !variant.imageFile && (
-                          <div className="mb-1 flex items-center gap-1">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={resolveMediaUrl(variant.image)}
-                              alt={variant.label || "Variant"}
-                              className="h-8 w-8 rounded border border-neutral-200 object-cover"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
+                  {variants.map((variant, idx) => {
+                    const variantLabel = variant.label || `Variant ${idx + 1}`;
+                    return (
+                      <tr key={variant.label || idx}>
+                        <td className="px-3 py-2.5 font-medium text-neutral-800">
+                          {variantLabel}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <Input
+                            value={variant.sku}
+                            onChange={(e) => {
+                              const next = variants.map((v, i) =>
+                                i === idx ? { ...v, sku: e.target.value } : v
+                              );
+                              onVariantsChange?.(next);
+                            }}
+                            className="h-8 text-xs border-neutral-300"
+                            aria-invalid={Boolean(fieldErrors[`variants.${idx}.sku`])}
+                          />
+                          {fieldErrors[`variants.${idx}.sku`] && (
+                            <span className="mt-1 block text-[11px] font-medium text-rose-600">
+                              {fieldErrors[`variants.${idx}.sku`]}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <Input
+                            value={variant.barcode ?? ""}
+                            onChange={(e) => {
+                              const next = variants.map((v, i) =>
+                                i === idx ? { ...v, barcode: e.target.value } : v
+                              );
+                              onVariantsChange?.(next);
+                            }}
+                            placeholder="Barcode"
+                            aria-label={`Barcode for ${variantLabel}`}
+                            className="h-8 min-w-28 text-xs border-neutral-300 tabular-nums"
+                            aria-invalid={Boolean(fieldErrors[`variants.${idx}.barcode`])}
+                          />
+                          {fieldErrors[`variants.${idx}.barcode`] && (
+                            <span className="mt-1 block text-[11px] font-medium text-rose-600">
+                              {fieldErrors[`variants.${idx}.barcode`]}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <Input
+                            value={variant.price}
+                            onChange={(e) => {
+                              const next = variants.map((v, i) =>
+                                i === idx ? { ...v, price: e.target.value } : v
+                              );
+                              onVariantsChange?.(next);
+                            }}
+                            className="h-8 w-24 text-xs border-neutral-300 tabular-nums"
+                            aria-invalid={Boolean(fieldErrors[`variants.${idx}.price`])}
+                          />
+                          {fieldErrors[`variants.${idx}.price`] && (
+                            <span className="mt-1 block text-[11px] font-medium text-rose-600">
+                              {fieldErrors[`variants.${idx}.price`]}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <Input
+                            type="number"
+                            min={0}
+                            value={variant.quantity}
+                            onChange={(e) => {
+                              const next = variants.map((v, i) =>
+                                i === idx ? { ...v, quantity: e.target.value } : v
+                              );
+                              onVariantsChange?.(next);
+                            }}
+                            className="h-8 w-20 text-xs border-neutral-300 tabular-nums"
+                            aria-invalid={Boolean(fieldErrors[`variants.${idx}.quantity`])}
+                          />
+                          {fieldErrors[`variants.${idx}.quantity`] && (
+                            <span className="mt-1 block text-[11px] font-medium text-rose-600">
+                              {fieldErrors[`variants.${idx}.quantity`]}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center justify-center">
+                            <VariantImageCell
+                              variant={variant}
+                              label={variantLabel}
+                              onOpenPicker={() => setPickerVariantIdx(idx)}
+                              onRemove={() =>
                                 onVariantsChange?.(
                                   variants.map((item, i) =>
-                                    i === idx ? { ...item, image: null } : item,
+                                    i === idx
+                                      ? { ...item, image: null, imageFile: undefined }
+                                      : item,
                                   ),
                                 )
                               }
-                              aria-label={`Remove image from ${variant.label || `variant ${idx + 1}`}`}
-                              className="text-neutral-400 hover:text-rose-600"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
+                            />
                           </div>
-                        )}
-                        <Input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-                          aria-label={`Variant image for ${variant.label || `variant ${idx + 1}`}`}
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
-                            onVariantsChange?.(variants.map((v, i) =>
-                              i === idx ? { ...v, imageFile: file } : v
-                            ));
-                          }}
-                          className="h-8 w-40 text-[10px] border-neutral-300"
-                        />
-                        {variant.imageFile && (
-                          <span className="mt-1 block max-w-40 truncate text-[10px] text-neutral-500">
-                            {variant.imageFile.name}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -337,6 +451,22 @@ export function ProductVariantsCard({
             </button>
           </div>
         </div>
+      )}
+
+      {pickerVariantIdx !== null && (
+        <VariantImagePickerModal
+          key={pickerVariantIdx}
+          isOpen
+          onClose={() => setPickerVariantIdx(null)}
+          onSelect={handleSelectVariantImage}
+          initialUrl={activePickerVariant?.image}
+          productMedia={productMedia}
+          variantLabel={
+            activePickerVariant
+              ? activePickerVariant.label || `Variant ${pickerVariantIdx + 1}`
+              : undefined
+          }
+        />
       )}
     </AdminCard>
   );

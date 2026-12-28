@@ -1,4 +1,10 @@
-import { index, pgTable, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  index,
+  integer,
+  pgTable,
+  unique,
+} from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm/_relations';
 import { products } from './products.schema.js';
 import { tagList } from './tag-list.schema.js';
@@ -6,11 +12,11 @@ import { tagList } from './tag-list.schema.js';
 export const tag = pgTable(
   'tag',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    productId: uuid('product_id')
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+    productId: bigint('product_id', { mode: 'number' })
       .references(() => products.id, { onDelete: 'cascade' })
       .notNull(),
-    tagListId: uuid('tag_list_id')
+    tagListId: integer('tag_list_id')
       .references(() => tagList.id, { onDelete: 'cascade' })
       .notNull(),
   },

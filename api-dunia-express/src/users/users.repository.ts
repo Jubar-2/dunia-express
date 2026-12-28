@@ -29,9 +29,9 @@ export class UsersRepository {
   }
 
   async findRoleById(
-    roleId: string,
+    roleId: number,
     tx?: DrizzleDB,
-  ): Promise<{ id: string; name: string } | null> {
+  ): Promise<{ id: number; name: string } | null> {
     const client = tx ?? this.db;
     const [found] = await client
       .select({ id: roll.id, name: roll.name })

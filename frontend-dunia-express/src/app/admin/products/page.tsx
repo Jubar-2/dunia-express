@@ -25,7 +25,7 @@ function mapApiProductToRow(item: ApiProductDetail): Product {
     item.images?.find((img) => img.isThumbnail) ?? item.images?.[0] ?? null;
 
   return {
-    id: item.id,
+    id: String(item.id),
     title: item.title,
     status: item.status === "ACTIVE" ? "Active" : "Draft",
     inventory: inventoryText,

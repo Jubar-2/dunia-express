@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, Lock, Package, X } from "lucide-react";
 import { FormBreadcrumb } from "@/components/common/form-breadcrumb";
 import { StickySaveBar } from "@/components/common/sticky-save-bar";
@@ -27,7 +28,6 @@ import {
   type ProductFormValues,
 } from "../_types";
 import {
-  createProduct,
   fetchProductByIdOrSlug,
   fetchBrands,
   fetchCategories,
@@ -47,6 +47,10 @@ import {
   createTag,
   type ApiProductImage,
 } from "../_api/products.api";
+import {
+  getProductMutationErrorMessage,
+  useCreateProduct,
+} from "../_api/products.queries";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -64,12 +68,13 @@ export default function NewProductPage() {
   const [isLoadingProduct, setIsLoadingProduct] = React.useState(isEditing);
   const [isDirty, setIsDirty] = React.useState(false);
   const [isSaving, setIsSaving] = React.useState(false);
+  const createProductMutation = useCreateProduct();
+  const isSubmitting = isSaving || createProductMutation.isPending;
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>(
     {}
   );
   const [errorBanner, setErrorBanner] = React.useState<string | null>(null);
   const [successBanner, setSuccessBanner] = React.useState<string | null>(null);
-  const [defaultVariantImage, setDefaultVariantImage] = React.useState<File | null>(null);
   const [existingMedia, setExistingMedia] = React.useState<ApiProductImage[]>([]);
   const [loadedImageMeta, setLoadedImageMeta] = React.useState<
     Map<string, { isThumbnail: boolean; position: number }>
@@ -80,9 +85,15 @@ export default function NewProductPage() {
 
   const [categories, setCategories] = React.useState<ApiCategory[]>([]);
   const [brands, setBrands] = React.useState<ApiBrand[]>([]);
-  const [availableCollections, setAvailableCollections] = React.useState<
-    ApiCollection[]
-  >([]);
+
+  const { data: availableCollections = [] } = useQuery<ApiCollection[]>({
+    queryKey: ["admin-product-collections"],
+    queryFn: fetchCollections,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: false,
+  });
 
   // Inline auth modal state when backend returns 401
   const [showAuthModal, setShowAuthModal] = React.useState(false);
@@ -97,15 +108,13 @@ export default function NewProductPage() {
   React.useEffect(() => {
     let mounted = true;
     async function loadOptions() {
-      const [catRes, brandRes, colRes] = await Promise.allSettled([
+      const [catRes, brandRes] = await Promise.allSettled([
         fetchCategories(),
         fetchBrands(),
-        fetchCollections(),
       ]);
       if (!mounted) return;
       if (catRes.status === "fulfilled") setCategories(catRes.value);
       if (brandRes.status === "fulfilled") setBrands(brandRes.value);
-      if (colRes.status === "fulfilled") setAvailableCollections(colRes.value);
     }
     void loadOptions();
     return () => {
@@ -136,7 +145,7 @@ export default function NewProductPage() {
         setLoadedImageMeta(
           new Map(
             (product.images ?? []).map((image) => [
-              image.id,
+              String(image.id),
               { isThumbnail: image.isThumbnail, position: image.position },
             ]),
           ),
@@ -146,7 +155,7 @@ export default function NewProductPage() {
           title: product.title,
           description: product.description ?? "",
           media: (product.images ?? []).map((image) => ({
-            id: image.id,
+            id: String(image.id),
             url: resolveMediaUrl(image.url),
             name: image.altText || product.title,
           })),
@@ -160,9 +169,11 @@ export default function NewProductPage() {
           unitPriceBaseMeasureAmount: firstVariant?.unitPrice?.baseMeasureAmount ?? "1",
           unitPriceUnit: firstVariant?.unitPrice?.unit ?? "kg",
           sku: firstVariant?.sku ?? "",
+          barcode: firstVariant?.barcode ?? "",
           locationQuantity: String(firstVariant?.onHand ?? firstVariant?.quantity ?? 0),
           isPhysicalProduct: product.productType === "PHYSICAL",
           status: product.status.toLowerCase() as ProductFormValues["status"],
+          featured: Boolean(product.featured),
           productType: product.productType,
           vendor: product.brandId ?? "",
           collections: (product.collections ?? []).map((collection) => collection.id),
@@ -175,8 +186,9 @@ export default function NewProductPage() {
           ogImage: product.ogImage ?? "",
           variants: hasConfiguredVariants
             ? product.variants.map((variant) => ({
-                id: variant.id,
+                id: String(variant.id),
                 sku: variant.sku ?? "",
+                barcode: variant.barcode ?? "",
                 price: variant.price,
                 compareAtPrice: variant.compareAtPrice ?? "",
                 quantity: String(variant.onHand ?? variant.quantity ?? 0),
@@ -301,6 +313,8 @@ export default function NewProductPage() {
       if (sku.length > 100) errors[`variants.${index}.sku`] = "SKU must be 100 characters or fewer";
       if (sku && seenSkus.has(sku)) errors[`variants.${index}.sku`] = "Variant SKUs must be unique";
       if (sku) seenSkus.add(sku);
+      const barcode = (variant.barcode ?? "").trim();
+      if (barcode.length > 100) errors[`variants.${index}.barcode`] = "Barcode must be 100 characters or fewer";
       const cost = variant.buyAmount?.trim() || form.costPerItem.trim();
       if (cost && (!Number.isFinite(Number(cost)) || Number(cost) < 0)) {
         errors[`variants.${index}.buyAmount`] = "Cost must be zero or greater";
@@ -317,11 +331,12 @@ export default function NewProductPage() {
       }
     }
 
-    const imageFiles = [
-      ...form.media.flatMap((media) => media.file instanceof File ? [media.file] : []),
-      ...(defaultVariantImage ? [defaultVariantImage] : []),
-      ...variants.flatMap((variant) => variant.imageFile ? [variant.imageFile] : []),
-    ];
+    const imageFiles = Array.from(
+      new Set([
+        ...form.media.flatMap((media) => (media.file instanceof File ? [media.file] : [])),
+        ...variants.flatMap((variant) => (variant.imageFile ? [variant.imageFile] : [])),
+      ]),
+    );
     if (imageFiles.length > 10) errors.media = "Upload no more than 10 images per product.";
     if (imageFiles.some((file) => !/^image\/(jpeg|jpg|png|webp|gif|avif)$/.test(file.type))) {
       errors.media = "Only JPEG, PNG, WebP, GIF, and AVIF images are supported.";
@@ -400,15 +415,18 @@ export default function NewProductPage() {
     : null;
     if (form.variants?.length) {
     return form.variants.map((variant, index) => {
-        const imageFile = variant.imageFile ?? (index === 0 ? defaultVariantImage ?? undefined : undefined);
+        const imageFile = variant.imageFile;
         const variantCompareAt = variant.compareAtPrice?.trim()
           ? Number(variant.compareAtPrice)
           : isEditing
             ? undefined
             : compareAtPrice;
         return ({
-        ...(variant.id ? { id: variant.id } : {}),
+        ...(variant.id && Number.isSafeInteger(Number(variant.id))
+          ? { id: Number(variant.id) }
+          : {}),
         sku: variant.sku.trim() || null,
+        barcode: variant.barcode?.trim() || null,
         price: Number(variant.price),
         ...(variantCompareAt !== undefined
           ? { compareAtPrice: variantCompareAt }
@@ -452,6 +470,7 @@ export default function NewProductPage() {
     return [{
       ...(existingVariant ? { id: existingVariant.id } : {}),
       sku: form.sku.trim() || null,
+      barcode: form.barcode.trim() || null,
       price: Number(form.price),
       ...(compareAtPrice !== undefined
         ? { compareAtPrice }
@@ -467,16 +486,14 @@ export default function NewProductPage() {
         : {}),
       ...(isEditing ? { optionValues: [] } : {}),
       ...(form.unitPriceEnabled || isEditing ? { unitPrice: unitPricePayload } : {}),
-      ...(defaultVariantImage && uploadedUrls.has(defaultVariantImage)
-        ? { image: uploadedUrls.get(defaultVariantImage), altText: form.title.trim() }
-        : existingVariant?.image
-          ? { image: existingVariant.image, altText: existingVariant.altText || form.title.trim() }
-          : {}),
+      ...(existingVariant?.image
+        ? { image: existingVariant.image, altText: existingVariant.altText || form.title.trim() }
+        : {}),
     }];
   }
 
   async function submitProduct(overrideStatus?: "ACTIVE" | "DRAFT") {
-    if (isSaving || submittingRef.current) return;
+    if (isSubmitting || submittingRef.current) return;
 
     setErrorBanner(null);
     setSuccessBanner(null);
@@ -493,11 +510,9 @@ export default function NewProductPage() {
         .filter((m) => m.file instanceof File)
         .map((m) => m.file as File);
       const variantFiles = form.variants?.flatMap((variant) => variant.imageFile ? [variant.imageFile] : []) ?? [];
-      const filesToUpload = [
-        ...pendingFiles,
-        ...(defaultVariantImage ? [defaultVariantImage] : []),
-        ...variantFiles,
-      ];
+      const filesToUpload = Array.from(
+        new Set([...pendingFiles, ...variantFiles]),
+      );
 
       let uploadedResults: { url: string; originalName: string }[] = [];
       if (filesToUpload.length > 0) {
@@ -548,6 +563,7 @@ export default function NewProductPage() {
         price: sellingPrice,
         compareAtPrice: compareAt,
         sku: form.sku.trim() || null,
+        featured: form.featured,
         status: targetStatus,
         productType: form.isPhysicalProduct ? "PHYSICAL" : "DIGITAL",
         brandId: UUID_REGEX.test(form.vendor) ? form.vendor : undefined,
@@ -580,36 +596,29 @@ export default function NewProductPage() {
         delete updatePayload.price;
       }
 
-      const saved = isEditing && productId
-        ? await updateProduct(productId, updatePayload)
-        : await createProduct(payload);
+      const saved =
+        isEditing && productId
+          ? await updateProduct(productId, updatePayload)
+          : await createProductMutation.mutateAsync(payload);
 
       setIsDirty(false);
       setLoadedProduct(saved);
       setSuccessBanner(
-        `Product "${saved.title}" ${isEditing ? "updated" : "created"} successfully (${saved.status}).`
+        `Product "${saved.title}" ${isEditing ? "updated" : "created"} successfully (${saved.status}).`,
       );
 
       if (!isEditing) {
         setTimeout(() => {
-          router.push(`/admin/products/${saved.id}`);
+          router.push("/admin/products");
         }, 600);
       }
     } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.status === 401) {
-          setShowAuthModal(true);
-          setErrorBanner(
-            `Authentication required. Please sign in with your admin account to ${isEditing ? "update" : "create"} products.`
-          );
-        } else {
-          setErrorBanner(err.message);
-        }
-      } else {
-        setErrorBanner(
-          `An unexpected error occurred while ${isEditing ? "updating" : "creating"} the product.`
-        );
+      if (err instanceof ApiError && err.status === 401) {
+        setShowAuthModal(true);
       }
+      setErrorBanner(
+        getProductMutationErrorMessage(err, isEditing ? "update" : "create"),
+      );
     } finally {
       submittingRef.current = false;
       setIsSaving(false);
@@ -642,7 +651,6 @@ export default function NewProductPage() {
       return;
     }
     setForm(INITIAL_PRODUCT_FORM_VALUES);
-    setDefaultVariantImage(null);
     setFieldErrors({});
     setErrorBanner(null);
     setSuccessBanner(null);
@@ -651,7 +659,10 @@ export default function NewProductPage() {
 
   if (isLoadingProduct) {
     return (
-      <div className="mx-auto max-w-6xl px-8 py-8 text-sm text-neutral-500" role="status">
+      <div
+        className="mx-auto max-w-6xl px-8 py-8 font-sans text-[13.5px] font-medium text-neutral-500 antialiased"
+        role="status"
+      >
         Loading product details...
       </div>
     );
@@ -659,8 +670,8 @@ export default function NewProductPage() {
 
   if (isEditing && !loadedProduct) {
     return (
-      <div className="mx-auto max-w-6xl px-8 py-8">
-        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+      <div className="mx-auto max-w-6xl px-8 py-8 font-sans antialiased">
+        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] font-medium leading-relaxed text-rose-800">
           {errorBanner || "Could not load product details."}
         </div>
         <Button type="button" variant="outline" className="mt-4" onClick={() => router.push("/admin/products")}>
@@ -671,7 +682,7 @@ export default function NewProductPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-6 text-sm text-neutral-900">
+    <div className="mx-auto max-w-6xl px-8 py-7 font-sans text-[13.5px] text-neutral-900 antialiased">
       {/* Breadcrumb Header matching collections/new standard */}
       <FormBreadcrumb
         title={isEditing ? "Edit product" : "Add product"}
@@ -682,7 +693,7 @@ export default function NewProductPage() {
       {errorBanner && (
         <div
           role="alert"
-          className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+          className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] font-medium leading-relaxed text-rose-800"
         >
           <div className="flex items-start gap-2.5">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
@@ -702,16 +713,16 @@ export default function NewProductPage() {
       {successBanner && (
         <div
           role="status"
-          className="mb-4 flex items-center gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          className="mb-4 flex items-center gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] font-medium leading-relaxed text-emerald-800"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
           <span>{successBanner}</span>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5">
         {/* Main Left Column */}
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-5">
           <ProductGeneralCard
             title={form.title}
             description={form.description}
@@ -779,10 +790,6 @@ export default function NewProductPage() {
             barcode={form.barcode}
             quantity={form.locationQuantity}
             quantityError={fieldErrors.locationQuantity}
-            onVariantImageChange={(file) => {
-              setDefaultVariantImage(file);
-              setIsDirty(true);
-            }}
             onInventoryTrackedChange={(v) => updateField("inventoryTracked", v)}
             onSellOutOfStockChange={(v) => updateField("sellOutOfStock", v)}
             onSkuChange={(v) => updateField("sku", v)}
@@ -809,6 +816,7 @@ export default function NewProductPage() {
             key={loadedProduct?.id ?? "new-product"}
             defaultPrice={form.price}
             variants={form.variants}
+            productMedia={form.media}
             initialOptions={isEditing ? productOptions : undefined}
             onOptionsChange={(options) => {
               setProductOptions(options);
@@ -837,13 +845,13 @@ export default function NewProductPage() {
         </div>
 
         {/* Right Sidebar Column */}
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-5">
           <ProductStatusCard
             status={form.status}
+            featured={form.featured}
             onStatusChange={(v) => updateField("status", v)}
+            onFeaturedChange={(v) => updateField("featured", v)}
           />
-
-          <ProductPublishingCard channels={["Online Store", "Point of Sale"]} />
 
           <ProductOrganizationCard
             category={form.category}
@@ -886,7 +894,7 @@ export default function NewProductPage() {
       {/* Sticky Save Bar */}
       <StickySaveBar
         isDirty={isDirty}
-        isSaving={isSaving}
+        isSaving={isSubmitting}
         saveLabel={isEditing ? "Update product" : "Create product"}
         saveDraftLabel="Save as draft"
         onSave={() => void submitProduct()}
@@ -903,15 +911,15 @@ export default function NewProductPage() {
             className="w-full max-w-3xl rounded-xl border border-neutral-200 bg-white p-5 shadow-xl"
           >
             <div className="mb-4 flex items-center justify-between">
-              <h2 id="existing-media-title" className="font-semibold text-neutral-900">Select existing image</h2>
+              <h2 id="existing-media-title" className="text-[15px] font-semibold tracking-[-0.01em] text-neutral-900">Select existing image</h2>
               <button type="button" onClick={() => setIsMediaLibraryOpen(false)} aria-label="Close image library" className="text-neutral-400 hover:text-neutral-700">
                 <X className="h-4 w-4" />
               </button>
             </div>
             {isLoadingMediaLibrary ? (
-              <p className="py-8 text-center text-sm text-neutral-500">Loading images…</p>
+              <p className="py-8 text-center text-[13px] text-neutral-500">Loading images…</p>
             ) : existingMedia.length === 0 ? (
-              <p className="py-8 text-center text-sm text-neutral-500">No saved product images are available.</p>
+              <p className="py-8 text-center text-[13px] text-neutral-500">No saved product images are available.</p>
             ) : (
               <div className="grid max-h-[60vh] grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-4">
                 {existingMedia.map((image) => (
@@ -937,7 +945,7 @@ export default function NewProductPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-sm rounded-xl border border-neutral-200 bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2 font-semibold text-neutral-900">
+              <div className="flex items-center gap-2 text-[15px] font-semibold tracking-[-0.01em] text-neutral-900">
                 <Lock className="h-4 w-4 text-neutral-600" />
                 <span>Admin Sign In</span>
               </div>
@@ -949,7 +957,7 @@ export default function NewProductPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="mb-4 text-xs text-neutral-500">
+            <p className="mb-4 text-[12.5px] leading-relaxed text-neutral-500">
               Sign in with an admin or e-commerce manager account to save this
               product.
             </p>

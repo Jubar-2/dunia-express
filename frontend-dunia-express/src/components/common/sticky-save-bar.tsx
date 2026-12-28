@@ -38,7 +38,7 @@ export function StickySaveBar({
         className
       )}
     >
-      <span className="text-sm font-medium text-neutral-200">{message}</span>
+      <span className="text-[13px] font-medium tracking-[-0.005em] text-neutral-100">{message}</span>
       <div className="flex items-center gap-2">
         {onDiscard && (
           <Button

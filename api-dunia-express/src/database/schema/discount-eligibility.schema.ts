@@ -1,12 +1,12 @@
 import { relations } from 'drizzle-orm/_relations';
-import { pgTable, uuid } from 'drizzle-orm/pg-core';
+import { integer, pgTable, uuid } from 'drizzle-orm/pg-core';
 import { discountEligibilityTypeEnum } from './discount-enums.schema.js';
 import { discountEligibleCustomers } from './discount-eligible-customers.schema.js';
 import { discountEligibleSegments } from './discount-eligible-segments.schema.js';
 import { discounts } from './discounts.schema.js';
 
 export const discountEligibility = pgTable('discount_eligibility', {
-  id: uuid('id').defaultRandom().primaryKey(),
+  id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
   discountId: uuid('discount_id')
     .notNull()
     .references(() => discounts.id, { onDelete: 'cascade' }),

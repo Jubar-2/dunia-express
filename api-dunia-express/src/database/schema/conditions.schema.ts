@@ -1,9 +1,9 @@
 import {
   index,
+  integer,
   pgTable,
   text,
   timestamp,
-  uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm/_relations';
@@ -14,15 +14,15 @@ import { conditionsOperator } from './conditions-operator.schema.js';
 export const conditions = pgTable(
   'conditions',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    ruleId: uuid('rule_id')
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+    ruleId: integer('rule_id')
       .notNull()
       .references(() => collectionRules.id, { onDelete: 'cascade' }),
     targetType: varchar('target_type', { length: 100 }).notNull(),
-    attributeId: uuid('attribute_id')
+    attributeId: integer('attribute_id')
       .notNull()
       .references(() => conditionsAttributes.id, { onDelete: 'cascade' }),
-    operatorId: uuid('operator_id')
+    operatorId: integer('operator_id')
       .notNull()
       .references(() => conditionsOperator.id, { onDelete: 'cascade' }),
     value: text('value').notNull(),

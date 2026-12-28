@@ -1,17 +1,23 @@
-import { numeric, pgTable, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  integer,
+  numeric,
+  pgTable,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm/_relations';
 import { price } from './price.schema.js';
 import { productVariants } from './product-variants.schema.js';
 
 export const productCosting = pgTable('product_costing', {
-  id: uuid('id').defaultRandom().primaryKey(),
+  id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
   priceId: uuid('price_id')
     .notNull()
     .references(() => price.id, { onDelete: 'restrict' }),
   taxAmount: numeric('tax_amount', { precision: 12, scale: 2 })
     .default('0.00')
     .notNull(),
-  productVariantId: uuid('product_variant_id')
+  productVariantId: bigint('product_variant_id', { mode: 'number' })
     .notNull()
     .unique()
     .references(() => productVariants.id, { onDelete: 'cascade' }),

@@ -1,11 +1,11 @@
 import {
+  bigint,
   boolean,
   index,
   integer,
   pgTable,
   text,
   timestamp,
-  uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm/_relations';
@@ -15,8 +15,8 @@ import { productVariants } from './product-variants.schema.js';
 export const productImages = pgTable(
   'product_images',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    productId: uuid('product_id')
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+    productId: bigint('product_id', { mode: 'number' })
       .notNull()
       .references(() => products.id, { onDelete: 'cascade' }),    
     url: text('url').notNull(),

@@ -203,10 +203,10 @@ export async function apiRequest<T>(
       if (
         typeof window !== "undefined" &&
         window.location.pathname.startsWith("/admin") &&
-        window.location.pathname !== "/login"
+        window.location.pathname !== "/admin/login"
       ) {
         const currentPath = `${window.location.pathname}${window.location.search}`;
-        window.location.replace(`/login?next=${encodeURIComponent(currentPath)}`);
+        window.location.replace(`/admin/login?next=${encodeURIComponent(currentPath)}`);
       }
     }
   }

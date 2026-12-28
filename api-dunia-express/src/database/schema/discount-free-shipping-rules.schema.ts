@@ -1,10 +1,10 @@
-import { numeric, pgTable, uuid } from 'drizzle-orm/pg-core';
+import { integer, numeric, pgTable, uuid } from 'drizzle-orm/pg-core';
 import { discounts } from './discounts.schema.js';
 
 export const discountFreeShippingRules = pgTable(
   'discount_free_shipping_rules',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     discountId: uuid('discount_id')
       .notNull()
       .references(() => discounts.id, { onDelete: 'cascade' }),

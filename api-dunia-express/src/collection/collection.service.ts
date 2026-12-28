@@ -43,7 +43,7 @@ export class CollectionService {
 
     const maps = dto.collectionRules?.length
       ? await this.validateRules(dto.collectionRules)
-      : { attributeMap: new Map<string, ConditionsAttribute>(), operatorMap: new Map<string, ConditionsOperator>() };
+      : { attributeMap: new Map<number, ConditionsAttribute>(), operatorMap: new Map<number, ConditionsOperator>() };
 
     const { productIncludeClauses, productExcludeClauses, variantIncludeClauses } =
       await this.buildMembershipClauses(dto.collectionRules);
@@ -86,7 +86,7 @@ export class CollectionService {
 
   async getConditionMetadata() {
     const attributes = await this.collectionRepository.findConditionMetadata();
-    const operatorMap = new Map<string, ConditionsOperator>();
+    const operatorMap = new Map<number, ConditionsOperator>();
     for (const attribute of attributes) {
       for (const operator of attribute.operators) {
         operatorMap.set(operator.id, operator);
@@ -262,8 +262,8 @@ export class CollectionService {
     const maps = rules?.length
       ? await this.validateRules(rules)
       : {
-          attributeMap: new Map<string, ConditionsAttribute>(),
-          operatorMap: new Map<string, ConditionsOperator>(),
+          attributeMap: new Map<number, ConditionsAttribute>(),
+          operatorMap: new Map<number, ConditionsOperator>(),
         };
 
     const productIncludeClauses: SQL[] = [];
@@ -314,8 +314,8 @@ export class CollectionService {
   private async validateRules(
     rules: (CreateCollectionRuleDto | PreviewCollectionRuleDto)[],
   ): Promise<{
-    attributeMap: Map<string, ConditionsAttribute>;
-    operatorMap: Map<string, ConditionsOperator>;
+    attributeMap: Map<number, ConditionsAttribute>;
+    operatorMap: Map<number, ConditionsOperator>;
   }> {
     for (const rule of rules) {
       const conditions = rule.conditions ?? [];
@@ -355,7 +355,7 @@ export class CollectionService {
 
     const attributesList = await this.collectionRepository.findConditionMetadata();
     const attributeMap = new Map(attributesList.map((attr) => [attr.id, attr]));
-    const operatorMap = new Map<string, ConditionsOperator>();
+    const operatorMap = new Map<number, ConditionsOperator>();
     for (const attribute of attributesList) {
       for (const operator of attribute.operators) operatorMap.set(operator.id, operator);
     }
@@ -403,8 +403,8 @@ export class CollectionService {
 
   private compileRule(
     rule: PreviewCollectionRuleDto | CreateCollectionRuleDto,
-    attributeMap: Map<string, ConditionsAttribute>,
-    operatorMap: Map<string, ConditionsOperator>,
+    attributeMap: Map<number, ConditionsAttribute>,
+    operatorMap: Map<number, ConditionsOperator>,
   ): SQL | undefined {
     const conditionSqls: SQL[] = [];
 
@@ -429,8 +429,8 @@ export class CollectionService {
   private compileCondition(
     targetType: CollectionTargetType,
     condition: ConditionDto,
-    attributeMap: Map<string, ConditionsAttribute>,
-    operatorMap: Map<string, ConditionsOperator>,
+    attributeMap: Map<number, ConditionsAttribute>,
+    operatorMap: Map<number, ConditionsOperator>,
   ): SQL {
     const attr = attributeMap.get(condition.attributeId)!;
     const op = operatorMap.get(condition.operatorId)!;

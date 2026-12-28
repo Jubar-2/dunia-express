@@ -1,9 +1,9 @@
-import { boolean, index, pgTable, serial, varchar } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, pgTable, varchar } from 'drizzle-orm/pg-core';
 
 export const country = pgTable(
   'country',
   {
-    id: serial('id').primaryKey().unique().notNull(),
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     name: varchar('name', { length: 120 }).notNull().unique(),
     iso2: varchar('iso2', { length: 2 }).notNull().unique(),
     iso3: varchar('iso3', { length: 3 }).notNull().unique(),

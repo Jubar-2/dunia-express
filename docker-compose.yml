@@ -30,3 +30,18 @@ services:
       - API_INTERNAL_URL=${API_INTERNAL_URL:-http://api:3000/api}
     depends_on:
       - api
+
+  postgres:
+      image: postgres:18.7
+      container_name: dunia_express_postgres
+      restart: unless-stopped
+      environment:
+        POSTGRES_USER: dunia_user
+        POSTGRES_PASSWORD: change_this_password
+        POSTGRES_DB: dunia_express
+      ports:
+        - "5432:5432"
+      volumes:
+        - postgres_data:/var/lib/postgresql
+volumes:
+  postgres_data:  

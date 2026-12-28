@@ -1,10 +1,16 @@
-import { pgTable, text, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  integer,
+  pgTable,
+  text,
+  varchar,
+} from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm/_relations';
 import { productVariants } from './product-variants.schema.js';
 
 export const productVariantImage = pgTable('product_variant_image', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  variantId: uuid('variant_id')
+  id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+  variantId: bigint('variant_id', { mode: 'number' })
     .notNull()
     .unique()
     .references(() => productVariants.id, { onDelete: 'cascade' }),

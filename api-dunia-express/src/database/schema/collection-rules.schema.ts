@@ -25,7 +25,7 @@ export const collectionRuleTargetTypeEnum = pgEnum(
 export const collectionRules = pgTable(
   'collection_rules',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     collectionId: uuid('collection_id')
       .notNull()
       .references(() => collections.id, { onDelete: 'cascade' }),
