@@ -46,6 +46,12 @@ export async function fetchCategories(): Promise<ApiCategoryItem[]> {
     const response =
       await axiosInstance.get<CategoriesApiEnvelope | ApiCategoryItem[]>(
         "/categories",
+        {
+          headers: {
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+            Pragma: "no-cache",
+          },
+        },
       );
     const payload = response.data;
 

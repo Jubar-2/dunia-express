@@ -7,6 +7,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseIntPipe,
   Post,
   Put,
   Query,
@@ -67,6 +68,20 @@ export class ProductController {
   }
 
   @Public()
+  @Get('featured')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List active featured products with pagination (cached 5m)',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Featured products retrieved successfully',
+  })
+  async findFeatured(@Query() query: QueryProductDto) {
+    return this.productService.findFeatured(query);
+  }
+
+  @Public()
   @Get('cursor')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -78,6 +93,30 @@ export class ProductController {
   })
   async findAllCursor(@Query() query: QueryProductDto) {
     return this.productService.findAllCursor(query);
+  }
+
+  @Public()
+  @Get('types')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Search existing product types' })
+  async findProductTypes(@Query('search') search?: string) {
+    return this.productService.findProductTypes(search);
+  }
+
+  @Post('types')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiBearerAuth('access-token')
+  @UseGuards(AbilitiesGuard)
+  @CheckAbilities({ action: Action.Manage, subject: 'ecommerce' })
+  @ApiOperation({ summary: 'Create or reuse a product type' })
+  async createProductType(
+    @Body('title') title: string,
+    @Body('label') label?: string,
+  ) {
+    return this.productService.createProductType(
+      typeof title === 'string' ? title : '',
+      typeof label === 'string' ? label : undefined,
+    );
   }
 
   @Public()
@@ -262,7 +301,7 @@ export class ProductController {
     description: 'Product not found',
   })
   async update(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() updateProductDto: UpdateProductDto,
   ) {
     return this.productService.update(id, updateProductDto);
@@ -292,7 +331,7 @@ export class ProductController {
     status: HttpStatus.NOT_FOUND,
     description: 'Product not found',
   })
-  async delete(@Param('id') id: string) {
+  async delete(@Param('id', ParseIntPipe) id: number) {
     return this.productService.delete(id);
   }
 }

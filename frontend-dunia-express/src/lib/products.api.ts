@@ -268,6 +268,153 @@ function stripHtml(text: string): string {
   return text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
+export interface ApiFeaturedProductItem {
+  id: number;
+  title: string;
+  slug: string;
+  description: string | null;
+  thumbnail: string | null;
+  thumbnailAlt: string | null;
+  price: number | null;
+  compareAtPrice: number | null;
+  brand: ApiProductBrand | null;
+}
+
+export interface PaginatedFeaturedProductsResult {
+  items: ApiFeaturedProductItem[];
+  meta: ProductsPaginationMeta;
+}
+
+interface FeaturedProductsApiEnvelope {
+  success?: boolean;
+  data?: {
+    items?: ApiFeaturedProductItem[];
+    meta?: Partial<ProductsPaginationMeta>;
+  };
+  items?: ApiFeaturedProductItem[];
+  meta?: Partial<ProductsPaginationMeta>;
+}
+
+export type FetchFeaturedProductsOutcome =
+  | {
+      ok: true;
+      data: PaginatedFeaturedProductsResult;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+export async function fetchFeaturedProducts(
+  params: { page?: number; limit?: number } = {},
+  signal?: AbortSignal,
+): Promise<FetchFeaturedProductsOutcome> {
+  const page =
+    Number.isInteger(params.page) && (params.page ?? 0) >= 1
+      ? (params.page as number)
+      : DEFAULT_PRODUCTS_PAGE;
+  const limit =
+    Number.isInteger(params.limit) && (params.limit ?? 0) >= 1
+      ? Math.min(100, params.limit as number)
+      : DEFAULT_PRODUCTS_LIMIT;
+
+  try {
+    const response = await axiosInstance.get<FeaturedProductsApiEnvelope>(
+      "/products/featured",
+      {
+        params: { page, limit },
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+          Pragma: "no-cache",
+        },
+        signal,
+      },
+    );
+    const payload = response.data;
+    const container =
+      payload && typeof payload === "object" && payload.data
+        ? payload.data
+        : payload;
+
+    const items = Array.isArray(container?.items) ? container.items : [];
+    const meta = normalizeMeta(container?.meta, page, limit, items.length);
+
+    return {
+      ok: true,
+      data: {
+        items,
+        meta,
+      },
+    };
+  } catch (err) {
+    if (typeof window === "undefined") {
+      if (axios.isAxiosError(err)) {
+        console.error("[SSR] Failed to fetch featured products:", {
+          baseURL: err.config?.baseURL,
+          url: err.config?.url,
+          status: err.response?.status,
+          code: err.code,
+          message: err.message,
+        });
+      } else {
+        console.error(
+          "[SSR] Unexpected error fetching featured products:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    }
+    return {
+      ok: false,
+      error: sanitizeErrorMessage(err),
+    };
+  }
+}
+
+export function mapFeaturedProductToStorefrontProduct(
+  product: ApiFeaturedProductItem,
+): StorefrontProduct {
+  const currentPrice = toNumericPrice(product.price);
+  const compareAt = toNumericPrice(product.compareAtPrice);
+  const originalPrice =
+    compareAt !== null && currentPrice !== null && compareAt > currentPrice
+      ? compareAt
+      : null;
+
+  let discount = "";
+  if (
+    currentPrice !== null &&
+    originalPrice !== null &&
+    originalPrice > currentPrice &&
+    originalPrice > 0
+  ) {
+    const percent = Math.round(
+      ((originalPrice - currentPrice) / originalPrice) * 100,
+    );
+    if (percent > 0) {
+      discount = `${percent}%`;
+    }
+  }
+
+  const rawDescription = product.description
+    ? stripHtml(product.description)
+    : "";
+  const description = rawDescription || product.brand?.name || "";
+
+  return {
+    id: String(product.id),
+    title: product.title || "Untitled Product",
+    description,
+    rating: "4.9",
+    reviewCount: 0,
+    price: currentPrice !== null ? formatPrice(currentPrice) : "0.00",
+    originalPrice: originalPrice !== null ? formatPrice(originalPrice) : "",
+    discount,
+    imageSrc: resolveApiMediaUrl(product.thumbnail),
+    imageAlt: product.thumbnailAlt || product.title || "Product image",
+    href: `/products/${encodeURIComponent(product.slug || String(product.id))}`,
+  };
+}
+
 export function mapApiProductToStorefrontProduct(
   product: ApiProductItem
 ): StorefrontProduct {

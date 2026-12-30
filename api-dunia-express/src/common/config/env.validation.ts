@@ -71,6 +71,34 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   FRONTEND_ORIGIN?: string;
+
+  @IsString()
+  @IsOptional()
+  REDIS_URL?: string;
+
+  @IsString()
+  @IsOptional()
+  REDIS_HOST: string = '127.0.0.1';
+
+  @IsNumber()
+  @IsOptional()
+  REDIS_PORT: number = 6379;
+
+  @IsString()
+  @IsOptional()
+  REDIS_PASSWORD?: string;
+
+  @IsNumber()
+  @IsOptional()
+  REDIS_DB: number = 0;
+
+  @IsString()
+  @IsOptional()
+  FEATURED_PRODUCTS_CACHE_KEY: string = 'products:featured';
+
+  @IsNumber()
+  @IsOptional()
+  FEATURED_PRODUCTS_CACHE_TTL_SECONDS: number = 300;
 }
 
 export function validateEnv(config: Record<string, unknown>) {

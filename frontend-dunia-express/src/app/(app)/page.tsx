@@ -1,9 +1,11 @@
+import { Suspense } from "react";
 import { BrandLogos } from "@/components/storefront/BrandLogos";
 import { CategoriesSection } from "@/components/storefront/CategoriesSection";
 import { DualPromoBanners } from "@/components/storefront/DualPromoBanners";
-import { FeaturedProducts } from "@/components/storefront/FeaturedProducts";
+import { FeaturedProductsSection } from "@/components/storefront/FeaturedProductsSection";
+import { FeaturedProductsSkeleton } from "@/components/storefront/FeaturedProductsSkeleton";
 import { HeroCarousel } from "@/components/storefront/HeroCarousel";
-import { OurCollections } from "@/components/storefront/OurCollections";
+import { OurProducts } from "@/components/storefront/OurProducts";
 import { PromoBanner } from "@/components/storefront/PromoBanner";
 import { ServiceCards } from "@/components/storefront/ServiceCards";
 
@@ -13,9 +15,11 @@ export default function Home() {
       <HeroCarousel />
       <ServiceCards />
       <CategoriesSection />
-      <FeaturedProducts />
+      <Suspense fallback={<FeaturedProductsSkeleton />}>
+        <FeaturedProductsSection />
+      </Suspense>
       <PromoBanner />
-      <OurCollections />
+      <OurProducts />
       <DualPromoBanners />
       <BrandLogos />
     </main>

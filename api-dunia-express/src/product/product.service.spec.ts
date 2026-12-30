@@ -1,23 +1,31 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ProductService } from './product.service.js';
+import {
+  FEATURED_PRODUCTS_CACHE_KEY,
+  FEATURED_PRODUCTS_CACHE_TTL_SECONDS,
+  ProductService,
+} from './product.service.js';
 import { ProductRepository } from './product.repository.js';
+import { RedisService } from '../redis/redis.service.js';
 
 describe('ProductService', () => {
   let service: ProductService;
   let repository: ProductRepository;
+  let redisService: RedisService;
 
   const mockProduct = {
-    id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    id: 1,
     userId: '91f9d835-4caa-4d1d-bfb0-630a4af08530',
     title: 'Test Product',
     slug: 'test-product',
     description: 'A test product description',
     regularPrice: '100.00',
     offerPrice: '80.00',
+    featured: false,
     status: 'ACTIVE' as const,
     productType: 'PHYSICAL' as const,
     brandId: null,
+    productTypeId: null,
     metaTitle: null,
     metaDescription: null,
     metaKeywords: null,
@@ -35,6 +43,7 @@ describe('ProductService', () => {
   beforeEach(() => {
     repository = {
       findAll: vi.fn(),
+      findFeatured: vi.fn(),
       findById: vi.fn(),
       findBySlug: vi.fn(),
       findCategoryById: vi.fn(),
@@ -45,7 +54,149 @@ describe('ProductService', () => {
       delete: vi.fn(),
     } as unknown as ProductRepository;
 
-    service = new ProductService(repository);
+    redisService = {
+      get: vi.fn().mockResolvedValue(null),
+      set: vi.fn().mockResolvedValue(true),
+      del: vi.fn().mockResolvedValue(1),
+      ttl: vi.fn().mockResolvedValue(300),
+    } as unknown as RedisService;
+
+    service = new ProductService(repository, redisService);
+  });
+
+  describe('findFeatured (Redis cache-aside)', () => {
+    const featuredItem = {
+      id: 1,
+      title: 'Featured Shoe',
+      slug: 'featured-shoe',
+      description: 'Best seller',
+      status: 'ACTIVE' as const,
+      featured: true,
+      thumbnail: '/img.png',
+      thumbnailAlt: 'Featured Shoe',
+      price: 99,
+      compareAtPrice: 120,
+      brand: null,
+    };
+
+    const cachedPayload = {
+      items: [featuredItem],
+      meta: {
+        total: 1,
+        page: 1,
+        limit: 10,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      },
+    };
+
+    it('should return cached data on Redis HIT without querying PostgreSQL', async () => {
+      vi.mocked(redisService.get).mockResolvedValue(
+        JSON.stringify(cachedPayload),
+      );
+
+      const result = await service.findFeatured({ page: 1, limit: 10 });
+
+      expect(redisService.get).toHaveBeenCalledWith(FEATURED_PRODUCTS_CACHE_KEY);
+      expect(repository.findFeatured).not.toHaveBeenCalled();
+      expect(result).toEqual(cachedPayload);
+    });
+
+    it('should query PostgreSQL and cache result on Redis MISS', async () => {
+      vi.mocked(redisService.get).mockResolvedValue(null);
+      vi.mocked(repository.findFeatured).mockResolvedValue({
+        items: [featuredItem],
+        total: 1,
+        page: 1,
+        limit: 10,
+      });
+
+      const result = await service.findFeatured({ page: 1, limit: 10 });
+
+      expect(repository.findFeatured).toHaveBeenCalledTimes(1);
+      expect(redisService.set).toHaveBeenCalledWith(
+        FEATURED_PRODUCTS_CACHE_KEY,
+        JSON.stringify(cachedPayload),
+        FEATURED_PRODUCTS_CACHE_TTL_SECONDS,
+      );
+      expect(result).toEqual(cachedPayload);
+    });
+
+    it('should delete corrupted JSON cache and refetch from PostgreSQL', async () => {
+      vi.mocked(redisService.get).mockResolvedValue('{invalid-json');
+      vi.mocked(repository.findFeatured).mockResolvedValue({
+        items: [featuredItem],
+        total: 1,
+        page: 1,
+        limit: 10,
+      });
+
+      const result = await service.findFeatured({ page: 1, limit: 10 });
+
+      expect(redisService.del).toHaveBeenCalledWith(FEATURED_PRODUCTS_CACHE_KEY);
+      expect(repository.findFeatured).toHaveBeenCalledTimes(1);
+      expect(result).toEqual(cachedPayload);
+    });
+
+    it('should return DB result even when Redis SET returns false', async () => {
+      vi.mocked(redisService.get).mockResolvedValue(null);
+      vi.mocked(redisService.set).mockResolvedValue(false);
+      vi.mocked(repository.findFeatured).mockResolvedValue({
+        items: [featuredItem],
+        total: 1,
+        page: 1,
+        limit: 10,
+      });
+
+      const result = await service.findFeatured({ page: 1, limit: 10 });
+
+      expect(result).toEqual(cachedPayload);
+    });
+
+    it('should deduplicate concurrent cache misses (stampede protection)', async () => {
+      vi.mocked(redisService.get).mockResolvedValue(null);
+      vi.mocked(repository.findFeatured).mockImplementation(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return {
+          items: [featuredItem],
+          total: 1,
+          page: 1,
+          limit: 10,
+        };
+      });
+
+      const [r1, r2] = await Promise.all([
+        service.findFeatured({ page: 1, limit: 10 }),
+        service.findFeatured({ page: 1, limit: 10 }),
+      ]);
+
+      expect(repository.findFeatured).toHaveBeenCalledTimes(1);
+      expect(r1).toEqual(cachedPayload);
+      expect(r2).toEqual(cachedPayload);
+    });
+
+    it('should invalidate products:featured cache after create, update, and delete', async () => {
+      vi.mocked(repository.findBySlug).mockResolvedValue(null);
+      vi.mocked(repository.create).mockResolvedValue(mockProduct);
+      vi.mocked(repository.findById).mockResolvedValue(mockProduct);
+      vi.mocked(repository.update).mockResolvedValue(mockProduct);
+      vi.mocked(repository.delete).mockResolvedValue(true);
+
+      await service.create(
+        { title: 'New', regularPrice: 10 },
+        mockProduct.userId,
+      );
+      expect(redisService.del).toHaveBeenCalledWith(FEATURED_PRODUCTS_CACHE_KEY);
+
+      vi.mocked(redisService.del).mockClear();
+      await service.update(mockProduct.id, { featured: true });
+      expect(redisService.del).toHaveBeenCalledWith(FEATURED_PRODUCTS_CACHE_KEY);
+
+      vi.mocked(redisService.del).mockClear();
+      await service.delete(mockProduct.id);
+      expect(redisService.del).toHaveBeenCalledWith(FEATURED_PRODUCTS_CACHE_KEY);
+    });
   });
 
   describe('findAll', () => {
@@ -66,15 +217,15 @@ describe('ProductService', () => {
   });
 
   describe('findByIdOrSlug', () => {
-    it('should find product by UUID', async () => {
+    it('should find product by numeric ID', async () => {
       vi.mocked(repository.findById).mockResolvedValue(mockProduct);
 
-      const result = await service.findByIdOrSlug(mockProduct.id);
+      const result = await service.findByIdOrSlug(String(mockProduct.id));
       expect(result).toEqual(mockProduct);
       expect(repository.findById).toHaveBeenCalledWith(mockProduct.id);
     });
 
-    it('should find product by slug if not a UUID', async () => {
+    it('should find product by slug if not a numeric ID', async () => {
       vi.mocked(repository.findBySlug).mockResolvedValue(mockProduct);
 
       const result = await service.findByIdOrSlug('test-product');
@@ -334,7 +485,7 @@ describe('ProductService', () => {
       vi.mocked(repository.findById).mockResolvedValue(null);
 
       await expect(
-        service.update('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', {
+        service.update(999, {
           title: 'Updated',
         }),
       ).rejects.toThrow(NotFoundException);
@@ -356,9 +507,7 @@ describe('ProductService', () => {
     it('should throw NotFoundException when deleting non-existent product', async () => {
       vi.mocked(repository.findById).mockResolvedValue(null);
 
-      await expect(
-        service.delete('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.delete(999)).rejects.toThrow(NotFoundException);
     });
   });
 });

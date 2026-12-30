@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { ProductCard, type StorefrontProduct } from "./ProductCard";
 
 const COLLECTION_IMAGE_WRAPPER =
@@ -132,19 +134,19 @@ const COLLECTION_GRID_PRODUCTS: StorefrontProduct[] = [
   })),
 ];
 
-export function OurCollections() {
+export function OurProducts() {
   return (
     <section
-      aria-label="Our Collections"
+      aria-label="Our Products"
       className="box-border w-full bg-white px-3 pb-8 pt-9 antialiased md:px-5"
     >
       {/* Centered heading + subtitle */}
       <div className="mb-7 text-center">
         <h2 className="font-sans text-[30px] font-bold leading-[1.15] tracking-[-0.015em] text-black sm:text-[36px]">
-          Our Collections
+          Our Products
         </h2>
         <p className="mt-2.5 text-[15px] font-normal leading-[1.4] tracking-normal text-[#666666] sm:text-[16px]">
-          Summer Collections
+          Explore our diverse range of products, from electronics to fashion, all designed to enhance <br/> your lifestyle. Discover quality, innovation, and style in every item we offer.
         </p>
       </div>
 
@@ -157,6 +159,17 @@ export function OurCollections() {
             className={COLLECTION_CARD_CLASS}
           />
         ))}
+      </div>
+
+      {/* See all products button */}
+      <div className="mt-8 flex justify-center">
+        <Link
+          href="/products"
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-[10px] border border-[#d20808] bg-white px-7 font-sans text-[15px] font-semibold leading-none text-[#d20808] transition-colors hover:bg-[#d20808] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d20808]/40"
+        >
+          <span>See all products</span>
+          <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+        </Link>
       </div>
     </section>
   );

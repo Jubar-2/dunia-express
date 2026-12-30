@@ -1,22 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useShopFilters } from "@/components/storefront/ShopFiltersProvider";
+import { buildProductsApiParams, fetchProducts } from "../_api";
 import {
   DEFAULT_PRODUCTS_LIMIT,
-  fetchProducts,
-  mapApiProductToStorefrontProduct,
-  type ApiProductItem,
-  type FetchProductsParams,
-  type ProductsPaginationMeta,
-} from "@/lib/products.api";
-import { ShopCatalogSection } from "./ShopCatalogSection";
-import {
-  useShopFilters,
-  type ActiveShopFilters,
-} from "./ShopFiltersProvider";
-import { ShopPaginationAndBadges } from "./ShopPaginationAndBadges";
+  EMPTY_FILTERS,
+  MAX_PRODUCTS_LIMIT,
+  readFiltersFromUrl,
+} from "../_data";
+import type {
+  ActiveShopFilters,
+  ApiProductItem,
+  ProductsPaginationMeta,
+} from "../_types";
 
-export interface ShopProductsContainerProps {
+export interface UseProductsOptions {
   initialProducts: ApiProductItem[];
   initialMeta: ProductsPaginationMeta;
   initialError: string | null;
@@ -24,64 +23,13 @@ export interface ShopProductsContainerProps {
   initialFilters?: ActiveShopFilters;
 }
 
-function buildApiParams(
-  page: number,
-  limit: number,
-  filters: ActiveShopFilters,
-  searchParams?: URLSearchParams,
-): FetchProductsParams {
-  const params: FetchProductsParams = { page, limit };
-
-  if (filters.categoryId) {
-    params.categoryId = filters.categoryId;
-  }
-  if (filters.brandId) {
-    params.brandId = filters.brandId;
-  }
-  if (filters.minPrice !== null && filters.minPrice >= 0) {
-    params.minPrice = filters.minPrice;
-  }
-  if (filters.maxPrice !== null && filters.maxPrice >= 0) {
-    params.maxPrice = filters.maxPrice;
-  }
-
-  if (searchParams) {
-    const search = searchParams.get("search")?.trim();
-    const sortBy = searchParams.get("sortBy")?.trim();
-    const sortOrder = searchParams.get("sortOrder")?.trim();
-    if (search) params.search = search;
-    if (sortBy) params.sortBy = sortBy;
-    if (sortOrder === "asc" || sortOrder === "desc") {
-      params.sortOrder = sortOrder;
-    }
-  }
-
-  return params;
-}
-
-function readFiltersFromUrl(params: URLSearchParams): ActiveShopFilters {
-  const categoryId = params.get("categoryId")?.trim() || null;
-  const brandId = params.get("brandId")?.trim() || null;
-  const rawMin = params.get("minPrice");
-  const rawMax = params.get("maxPrice");
-  const parsedMin = rawMin !== null && rawMin !== "" ? Number(rawMin) : NaN;
-  const parsedMax = rawMax !== null && rawMax !== "" ? Number(rawMax) : NaN;
-
-  return {
-    categoryId,
-    brandId,
-    minPrice: Number.isFinite(parsedMin) && parsedMin >= 0 ? Math.floor(parsedMin) : null,
-    maxPrice: Number.isFinite(parsedMax) && parsedMax >= 0 ? Math.floor(parsedMax) : null,
-  };
-}
-
-export function ShopProductsContainer({
+export function useProducts({
   initialProducts,
   initialMeta,
   initialError,
   limit,
   initialFilters,
-}: ShopProductsContainerProps) {
+}: UseProductsOptions) {
   const sharedFilters = useShopFilters();
   const [products, setProducts] = useState<ApiProductItem[]>(initialProducts);
   const [meta, setMeta] = useState<ProductsPaginationMeta>(initialMeta);
@@ -90,12 +38,7 @@ export function ShopProductsContainer({
 
   const activeRequestRef = useRef<AbortController | null>(null);
   const activeFiltersRef = useRef<ActiveShopFilters>(
-    initialFilters ?? {
-      categoryId: null,
-      brandId: null,
-      minPrice: null,
-      maxPrice: null,
-    },
+    initialFilters ?? EMPTY_FILTERS,
   );
   const lastFilterChangeCountRef = useRef<number>(
     sharedFilters?.filterChangeCount ?? 0,
@@ -156,7 +99,7 @@ export function ShopProductsContainer({
       }
 
       const result = await fetchProducts(
-        buildApiParams(targetPage, targetLimit, filters, urlParams),
+        buildProductsApiParams(targetPage, targetLimit, filters, urlParams),
         controller.signal,
       );
 
@@ -216,7 +159,7 @@ export function ShopProductsContainer({
           : initialMeta.page;
       const nextLimit =
         Number.isInteger(parsedLimit) && parsedLimit >= 1
-          ? Math.min(100, parsedLimit)
+          ? Math.min(MAX_PRODUCTS_LIMIT, parsedLimit)
           : limit || DEFAULT_PRODUCTS_LIMIT;
 
       void loadPage(nextPage, nextLimit, readFiltersFromUrl(params), false);
@@ -250,22 +193,12 @@ export function ShopProductsContainer({
     void loadPage(meta.page, limit, filters, false);
   }, [sharedFilters, limit, loadPage, meta.page]);
 
-  const mappedProducts = products.map(mapApiProductToStorefrontProduct);
-
-  return (
-    <>
-      <ShopCatalogSection
-        products={mappedProducts}
-        isLoading={isLoading}
-        errorMessage={errorMessage}
-        onRetry={handleRetry}
-      />
-      <ShopPaginationAndBadges
-        meta={meta}
-        isLoading={isLoading}
-        onPageChange={handlePageChange}
-        className="box-border w-full bg-white pb-3 pt-7 antialiased lg:col-span-2"
-      />
-    </>
-  );
+  return {
+    products,
+    meta,
+    errorMessage,
+    isLoading,
+    handlePageChange,
+    handleRetry,
+  };
 }

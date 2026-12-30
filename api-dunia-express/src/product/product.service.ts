@@ -2,9 +2,15 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { ProductRepository, type ProductDetail } from './product.repository.js';
+import {
+  ProductRepository,
+  type FeaturedProductItem,
+  type ProductDetail,
+} from './product.repository.js';
+import { RedisService } from '../redis/redis.service.js';
 import {
   CreateProductDto,
   UpdateProductDto,
@@ -24,12 +30,161 @@ export function slugify(text: string): string {
     .replace(/-+$/, '');
 }
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const POSITIVE_INT_REGEX = /^[1-9]\d*$/;
+const parsedFeaturedCacheTtl = Number.parseInt(
+  process.env.FEATURED_PRODUCTS_CACHE_TTL_SECONDS ?? '',
+  10,
+);
+export const FEATURED_PRODUCTS_CACHE_KEY =
+  process.env.FEATURED_PRODUCTS_CACHE_KEY?.trim() || 'products:featured';
+export const FEATURED_PRODUCTS_CACHE_TTL_SECONDS =
+  Number.isInteger(parsedFeaturedCacheTtl) && parsedFeaturedCacheTtl > 0
+    ? parsedFeaturedCacheTtl
+    : 300;
+
+export interface PaginatedFeaturedProductsResult {
+  items: FeaturedProductItem[];
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    hasNextPage: boolean;
+    hasPreviousPage: boolean;
+  };
+}
+
+function isValidFeaturedCachePayload(
+  value: unknown,
+): value is PaginatedFeaturedProductsResult {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<PaginatedFeaturedProductsResult>;
+  return (
+    Array.isArray(candidate.items) &&
+    typeof candidate.meta === 'object' &&
+    candidate.meta !== null &&
+    typeof candidate.meta.total === 'number' &&
+    typeof candidate.meta.page === 'number' &&
+    typeof candidate.meta.limit === 'number'
+  );
+}
 
 @Injectable()
 export class ProductService {
-  constructor(private readonly productRepository: ProductRepository) {}
+  private readonly logger = new Logger(ProductService.name);
+  private readonly trackedFeaturedKeys = new Set<string>();
+  private readonly inFlightFeatured = new Map<
+    string,
+    Promise<PaginatedFeaturedProductsResult>
+  >();
+  private featuredCacheVersion = 0;
+
+  constructor(
+    private readonly productRepository: ProductRepository,
+    private readonly redisService: RedisService,
+  ) {}
+
+  private buildFeaturedCacheKey(page: number, limit: number): string {
+    if (page === 1 && limit === 10) {
+      return FEATURED_PRODUCTS_CACHE_KEY;
+    }
+    return `${FEATURED_PRODUCTS_CACHE_KEY}:${page}:${limit}`;
+  }
+
+  private async invalidateFeaturedCache(): Promise<void> {
+    this.featuredCacheVersion += 1;
+    this.inFlightFeatured.clear();
+
+    const keysToDelete = [
+      FEATURED_PRODUCTS_CACHE_KEY,
+      ...this.trackedFeaturedKeys,
+    ];
+    this.trackedFeaturedKeys.clear();
+
+    await this.redisService.del(...keysToDelete);
+    if (typeof this.redisService.delByPattern === 'function') {
+      await this.redisService.delByPattern(`${FEATURED_PRODUCTS_CACHE_KEY}:*`);
+    }
+  }
+
+  async findFeatured(
+    query: QueryProductDto,
+  ): Promise<PaginatedFeaturedProductsResult> {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.max(1, Math.min(100, Number(query.limit) || 10));
+    const cacheKey = this.buildFeaturedCacheKey(page, limit);
+
+    // 1. Check Redis cache first (Cache-Aside)
+    const cached = await this.redisService.get(cacheKey);
+    if (cached !== null) {
+      try {
+        const parsed: unknown = JSON.parse(cached);
+        if (isValidFeaturedCachePayload(parsed)) {
+          return parsed;
+        }
+        this.logger.warn(
+          `Invalid cache payload for "${cacheKey}"; deleting and refetching.`,
+        );
+        await this.redisService.del(cacheKey);
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn(
+          `Failed to parse Redis cache for "${cacheKey}" (${message}); deleting and refetching.`,
+        );
+        await this.redisService.del(cacheKey);
+      }
+    }
+
+    // 2. Cache stampede protection: share in-flight DB query for the same key
+    const existingInFlight = this.inFlightFeatured.get(cacheKey);
+    if (existingInFlight) {
+      return existingInFlight;
+    }
+
+    const requestVersion = this.featuredCacheVersion;
+    const fetchPromise = (async (): Promise<PaginatedFeaturedProductsResult> => {
+      const result = await this.productRepository.findFeatured({
+        ...query,
+        page,
+        limit,
+      });
+      const totalPages = Math.ceil(result.total / result.limit) || 1;
+      const response: PaginatedFeaturedProductsResult = {
+        items: result.items,
+        meta: {
+          total: result.total,
+          page: result.page,
+          limit: result.limit,
+          totalPages,
+          hasNextPage: result.page < totalPages,
+          hasPreviousPage: result.page > 1,
+        },
+      };
+
+      // 3. Store fresh result in Redis with EX TTL only if no invalidation occurred mid-flight
+      if (requestVersion === this.featuredCacheVersion) {
+        const stored = await this.redisService.set(
+          cacheKey,
+          JSON.stringify(response),
+          FEATURED_PRODUCTS_CACHE_TTL_SECONDS,
+        );
+        if (stored && cacheKey !== FEATURED_PRODUCTS_CACHE_KEY) {
+          this.trackedFeaturedKeys.add(cacheKey);
+        }
+      }
+
+      return response;
+    })();
+
+    this.inFlightFeatured.set(cacheKey, fetchPromise);
+    try {
+      return await fetchPromise;
+    } finally {
+      if (this.inFlightFeatured.get(cacheKey) === fetchPromise) {
+        this.inFlightFeatured.delete(cacheKey);
+      }
+    }
+  }
 
   async findAllCursor(query: QueryProductDto) {
     const result = await this.productRepository.findAllCursor(query);
@@ -60,6 +215,35 @@ export class ProductService {
     };
   }
 
+  async findProductTypes(search?: string) {
+    return this.productRepository.findProductTypes(search);
+  }
+
+  async createProductType(title: string, label?: string) {
+    const trimmedTitle = title.trim();
+    const trimmedLabel = (label ?? trimmedTitle).trim();
+    if (!trimmedTitle) {
+      throw new BadRequestException('Product type title cannot be empty');
+    }
+    if (trimmedTitle.length > 255) {
+      throw new BadRequestException(
+        'Product type title must be 255 characters or fewer',
+      );
+    }
+    if (!trimmedLabel) {
+      throw new BadRequestException('Product type label cannot be empty');
+    }
+    if (trimmedLabel.length > 255) {
+      throw new BadRequestException(
+        'Product type label must be 255 characters or fewer',
+      );
+    }
+    return this.productRepository.findOrCreateProductType(
+      trimmedTitle,
+      trimmedLabel,
+    );
+  }
+
   async findTags(search?: string) {
     return this.productRepository.findTags(search);
   }
@@ -73,7 +257,7 @@ export class ProductService {
     return this.productRepository.findOrCreateTag(trimmed);
   }
 
-  async findById(id: string): Promise<ProductDetail> {
+  async findById(id: number): Promise<ProductDetail> {
     const product = await this.productRepository.findById(id);
     if (!product) {
       throw new NotFoundException(`Product with ID '${id}' not found`);
@@ -84,8 +268,11 @@ export class ProductService {
   async findByIdOrSlug(idOrSlug: string): Promise<ProductDetail> {
     let product: ProductDetail | null = null;
 
-    if (UUID_REGEX.test(idOrSlug)) {
-      product = await this.productRepository.findById(idOrSlug);
+    if (POSITIVE_INT_REGEX.test(idOrSlug)) {
+      const numericId = Number(idOrSlug);
+      if (Number.isSafeInteger(numericId)) {
+        product = await this.productRepository.findById(numericId);
+      }
     }
 
     if (!product) {
@@ -187,6 +374,16 @@ export class ProductService {
       }
     }
 
+    if (dto.productTypeId !== undefined && dto.productTypeId !== null) {
+      const productTypeRecord =
+        await this.productRepository.findProductTypeById(dto.productTypeId);
+      if (!productTypeRecord) {
+        throw new NotFoundException(
+          `Product type with ID '${dto.productTypeId}' not found`,
+        );
+      }
+    }
+
     if (dto.collectionIds && dto.collectionIds.length > 0) {
       const uniqueIds = Array.from(new Set(dto.collectionIds));
       const foundCollections =
@@ -205,9 +402,11 @@ export class ProductService {
       title: dto.title.trim(),
       slug,
       description: dto.description || null,
+      featured: dto.featured ?? false,
       status: dto.status || 'DRAFT',
       productType: dto.productType || 'PHYSICAL',
       brandId: dto.brandId || null,
+      productTypeId: dto.productTypeId ?? null,
       metaTitle: dto.metaTitle || null,
       metaDescription: dto.metaDescription || null,
       metaKeywords: dto.metaKeywords || null,
@@ -230,7 +429,7 @@ export class ProductService {
             },
           ];
 
-    return this.productRepository.create(
+    const created = await this.productRepository.create(
       productData,
       variantsToCreate,
       dto.images,
@@ -238,9 +437,11 @@ export class ProductService {
       dto.collectionIds,
       dto.tags,
     );
+    await this.invalidateFeaturedCache();
+    return created;
   }
 
-  async update(id: string, dto: UpdateProductDto): Promise<ProductDetail> {
+  async update(id: number, dto: UpdateProductDto): Promise<ProductDetail> {
     const existing = await this.productRepository.findById(id);
     if (!existing) {
       throw new NotFoundException(`Product with ID '${id}' not found`);
@@ -286,6 +487,16 @@ export class ProductService {
       }
     }
 
+    if (dto.productTypeId !== undefined && dto.productTypeId !== null) {
+      const productTypeRecord =
+        await this.productRepository.findProductTypeById(dto.productTypeId);
+      if (!productTypeRecord) {
+        throw new NotFoundException(
+          `Product type with ID '${dto.productTypeId}' not found`,
+        );
+      }
+    }
+
     if (dto.categoryId) {
       const category = await this.productRepository.findCategoryById(
         dto.categoryId,
@@ -314,9 +525,13 @@ export class ProductService {
     if (dto.title !== undefined) updateData.title = dto.title.trim();
     if (slug !== undefined) updateData.slug = slug;
     if (dto.description !== undefined) updateData.description = dto.description;
+    if (dto.featured !== undefined) updateData.featured = dto.featured;
     if (dto.status !== undefined) updateData.status = dto.status;
     if (dto.productType !== undefined) updateData.productType = dto.productType;
     if (dto.brandId !== undefined) updateData.brandId = dto.brandId || null;
+    if (dto.productTypeId !== undefined) {
+      updateData.productTypeId = dto.productTypeId ?? null;
+    }
     if (dto.metaTitle !== undefined)
       updateData.metaTitle = dto.metaTitle || null;
     if (dto.metaDescription !== undefined)
@@ -344,16 +559,18 @@ export class ProductService {
       throw new NotFoundException(`Product with ID '${id}' not found`);
     }
 
+    await this.invalidateFeaturedCache();
     return updated;
   }
 
-  async delete(id: string): Promise<{ id: string; message: string }> {
+  async delete(id: number): Promise<{ id: number; message: string }> {
     const existing = await this.productRepository.findById(id);
     if (!existing) {
       throw new NotFoundException(`Product with ID '${id}' not found`);
     }
 
     await this.productRepository.delete(id);
+    await this.invalidateFeaturedCache();
     return {
       id,
       message: 'Product deleted successfully',

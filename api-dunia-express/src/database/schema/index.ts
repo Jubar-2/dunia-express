@@ -54,6 +54,7 @@ export * from './order-status.schema.js';
 export * from './order-track.schema.js';
 export * from './address.schema.js';
 export * from './customer.schema.js';
+export * from './review.schema.js';
 export * from './country.schema.js';
 export * from './division.schema.js';
 export * from './district.schema.js';

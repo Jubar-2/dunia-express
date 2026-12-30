@@ -1,10 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Skeleton } from "@/components/ui/skeleton";
-import { fetchBrands, type ApiBrandItem } from "@/lib/brands.api";
-import { fetchCategories, type ApiCategoryItem } from "@/lib/categories.api";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import type { ApiBrandItem } from "@/lib/brands.api";
+import type { ApiCategoryItem } from "@/lib/categories.api";
 import { MAX_PRICE, useShopFilters } from "./ShopFiltersProvider";
 
 function formatBDT(value: number) {
@@ -40,7 +39,21 @@ function DarkTakaIcon() {
   );
 }
 
-export function ProductFiltersSidebar() {
+export interface ProductFiltersSidebarProps {
+  categories?: ApiCategoryItem[];
+  categoriesError?: string | null;
+  brands?: ApiBrandItem[];
+  brandsError?: string | null;
+}
+
+export function ProductFiltersSidebar({
+  categories = [],
+  categoriesError = null,
+  brands = [],
+  brandsError = null,
+}: ProductFiltersSidebarProps) {
+  const router = useRouter();
+  const [isRefreshing, startTransition] = useTransition();
   const sharedFilters = useShopFilters();
 
   const [localCategory, setLocalCategory] = useState<string | null>(null);
@@ -72,29 +85,11 @@ export function ProductFiltersSidebar() {
     ? sharedFilters.setMaxPrice
     : setLocalMaxPrice;
 
-  const {
-    data: categories = [],
-    isPending: isCategoriesPending,
-    isError: isCategoriesError,
-    error: categoriesError,
-    refetch: refetchCategories,
-  } = useQuery<ApiCategoryItem[], Error>({
-    queryKey: ["shop-categories"],
-    queryFn: fetchCategories,
-    staleTime: 5 * 60 * 1000,
-  });
-
-  const {
-    data: brands = [],
-    isPending: isBrandsPending,
-    isError: isBrandsError,
-    error: brandsError,
-    refetch: refetchBrands,
-  } = useQuery<ApiBrandItem[], Error>({
-    queryKey: ["shop-brands"],
-    queryFn: fetchBrands,
-    staleTime: 5 * 60 * 1000,
-  });
+  const handleRetry = () => {
+    startTransition(() => {
+      router.refresh();
+    });
+  };
 
   const minPercent = (minPrice / MAX_PRICE) * 100;
   const maxPercent = (maxPrice / MAX_PRICE) * 100;
@@ -109,35 +104,17 @@ export function ProductFiltersSidebar() {
         <h2 className="font-sans text-[18px] font-bold leading-[1.2] tracking-[-0.01em] text-black">
           Categories
         </h2>
-        {isCategoriesPending ? (
-          <div
-            role="status"
-            aria-label="Loading categories"
-            className="mt-4.5 space-y-3.5"
-          >
-            <span className="sr-only">Loading categories...</span>
-            {Array.from({ length: 8 }).map((_, index) => (
-              <div
-                key={index}
-                className="flex items-center justify-between gap-2"
-              >
-                <Skeleton className="h-4 w-3/5 rounded-lg bg-bg-admin" />
-                <Skeleton className="h-3.5 w-7.5 rounded-lg bg-bg-admin" />
-              </div>
-            ))}
-          </div>
-        ) : isCategoriesError ? (
+        {categoriesError ? (
           <div
             role="alert"
             className="mt-4.5 rounded-lg border border-[#ededed] bg-[#fff9f9] p-3 font-sans text-[13.5px] text-[#b00909]"
           >
-            <p>{categoriesError?.message || "Failed to load categories."}</p>
+            <p>{categoriesError}</p>
             <button
               type="button"
-              onClick={() => {
-                void refetchCategories();
-              }}
-              className="mt-2.5 cursor-pointer rounded-md border border-[#d20808] bg-white px-3 py-1 text-[12.5px] font-medium text-[#d20808] transition-colors hover:bg-[#d20808] hover:text-white"
+              onClick={handleRetry}
+              disabled={isRefreshing}
+              className="mt-2.5 cursor-pointer rounded-md border border-[#d20808] bg-white px-3 py-1 text-[12.5px] font-medium text-[#d20808] transition-colors hover:bg-[#d20808] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
             >
               Retry
             </button>
@@ -239,35 +216,17 @@ export function ProductFiltersSidebar() {
         <h2 className="font-sans text-[18px] font-bold leading-[1.2] tracking-[-0.01em] text-black">
           Brand
         </h2>
-        {isBrandsPending ? (
-          <div
-            role="status"
-            aria-label="Loading brands"
-            className="mt-4.5 space-y-3.5"
-          >
-            <span className="sr-only">Loading brands...</span>
-            {Array.from({ length: 8 }).map((_, index) => (
-              <div
-                key={index}
-                className="flex items-center justify-between gap-2"
-              >
-                <Skeleton className="h-4 w-1/2 rounded-lg bg-bg-admin" />
-                <Skeleton className="h-3.5 w-7.5 rounded-lg bg-bg-admin" />
-              </div>
-            ))}
-          </div>
-        ) : isBrandsError ? (
+        {brandsError ? (
           <div
             role="alert"
             className="mt-4.5 rounded-lg border border-[#ededed] bg-[#fff9f9] p-3 font-sans text-[13.5px] text-[#b00909]"
           >
-            <p>{brandsError?.message || "Failed to load brands."}</p>
+            <p>{brandsError}</p>
             <button
               type="button"
-              onClick={() => {
-                void refetchBrands();
-              }}
-              className="mt-2.5 cursor-pointer rounded-md border border-[#d20808] bg-white px-3 py-1 text-[12.5px] font-medium text-[#d20808] transition-colors hover:bg-[#d20808] hover:text-white"
+              onClick={handleRetry}
+              disabled={isRefreshing}
+              className="mt-2.5 cursor-pointer rounded-md border border-[#d20808] bg-white px-3 py-1 text-[12.5px] font-medium text-[#d20808] transition-colors hover:bg-[#d20808] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
             >
               Retry
             </button>

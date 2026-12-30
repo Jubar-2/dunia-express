@@ -4,15 +4,21 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CategoriesService } from './categories.service.js';
+import {
+  CATEGORIES_CACHE_KEY,
+  CATEGORIES_CACHE_TTL_SECONDS,
+  CategoriesService,
+} from './categories.service.js';
 import {
   CategoriesRepository,
   type CategoryListItem,
 } from './categories.repository.js';
+import { RedisService } from '../redis/redis.service.js';
 
 describe('CategoriesService', () => {
   let service: CategoriesService;
   let repository: CategoriesRepository;
+  let redisService: RedisService;
 
   const rootCategory: CategoryListItem = {
     id: '11111111-1111-4111-8111-111111111111',
@@ -73,7 +79,80 @@ describe('CategoriesService', () => {
       isDescendantOf: vi.fn(),
     } as unknown as CategoriesRepository;
 
-    service = new CategoriesService(repository);
+    redisService = {
+      get: vi.fn().mockResolvedValue(null),
+      set: vi.fn().mockResolvedValue(true),
+      del: vi.fn().mockResolvedValue(1),
+      delByPattern: vi.fn().mockResolvedValue(0),
+      ttl: vi.fn().mockResolvedValue(CATEGORIES_CACHE_TTL_SECONDS),
+    } as unknown as RedisService;
+
+    service = new CategoriesService(repository, redisService);
+  });
+
+  describe('Redis caching (15-day TTL)', () => {
+    it('caches findAll under "categories" key for 15 days and returns cached value on hit', async () => {
+      vi.mocked(repository.findAllCategories).mockResolvedValue([rootCategory]);
+
+      const first = await service.findAll();
+      expect(first).toEqual([rootCategory]);
+      expect(redisService.set).toHaveBeenCalledWith(
+        CATEGORIES_CACHE_KEY,
+        JSON.stringify([rootCategory]),
+        1_296_000,
+      );
+
+      vi.mocked(repository.findAllCategories).mockClear();
+      vi.mocked(redisService.get).mockResolvedValue(
+        JSON.stringify([rootCategory]),
+      );
+
+      const second = await service.findAll();
+      expect(second).toEqual([rootCategory]);
+      expect(repository.findAllCategories).not.toHaveBeenCalled();
+    });
+
+    it('invalidates categories cache after create, update, and delete', async () => {
+      vi.mocked(repository.createCategory).mockResolvedValue(rootCategory);
+      vi.mocked(repository.findCategoryById).mockResolvedValue(rootCategory);
+      vi.mocked(repository.updateCategory).mockResolvedValue(rootCategory);
+      vi.mocked(repository.deleteCategory).mockResolvedValue(true);
+
+      await service.create({ title: 'Electronics' });
+      expect(redisService.del).toHaveBeenCalledWith(CATEGORIES_CACHE_KEY);
+      expect(redisService.delByPattern).toHaveBeenCalledWith(
+        `${CATEGORIES_CACHE_KEY}:*`,
+      );
+
+      vi.mocked(redisService.del).mockClear();
+      vi.mocked(redisService.delByPattern).mockClear();
+      await service.update(rootCategory.id, { title: 'Gadgets' });
+      expect(redisService.del).toHaveBeenCalledWith(CATEGORIES_CACHE_KEY);
+      expect(redisService.delByPattern).toHaveBeenCalledWith(
+        `${CATEGORIES_CACHE_KEY}:*`,
+      );
+
+      vi.mocked(redisService.del).mockClear();
+      vi.mocked(redisService.delByPattern).mockClear();
+      await service.delete(rootCategory.id);
+      expect(redisService.del).toHaveBeenCalledWith(CATEGORIES_CACHE_KEY);
+      expect(redisService.delByPattern).toHaveBeenCalledWith(
+        `${CATEGORIES_CACHE_KEY}:*`,
+      );
+    });
+
+    it('does not invalidate categories cache when validation/delete fails', async () => {
+      vi.mocked(repository.findCategoryById).mockResolvedValue({
+        ...rootCategory,
+        childrenCount: 1,
+      });
+
+      await expect(service.delete(rootCategory.id)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(redisService.del).not.toHaveBeenCalled();
+      expect(redisService.delByPattern).not.toHaveBeenCalled();
+    });
   });
 
   describe('findAll', () => {

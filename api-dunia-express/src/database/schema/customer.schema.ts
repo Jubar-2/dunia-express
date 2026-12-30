@@ -9,6 +9,7 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { address } from './address.schema.js';
+import { review } from './review.schema.js';
 
 export const customer = pgTable(
   'customer',
@@ -37,11 +38,12 @@ export const customer = pgTable(
   ],
 );
 
-export const customerRelations = relations(customer, ({ one }) => ({
+export const customerRelations = relations(customer, ({ one, many }) => ({
   orderAddress: one(address, {
     fields: [customer.orderAddressId],
     references: [address.id],
   }),
+  reviews: many(review),
 }));
 
 export type Customer = typeof customer.$inferSelect;

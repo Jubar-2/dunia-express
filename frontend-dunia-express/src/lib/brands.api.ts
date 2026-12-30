@@ -39,7 +39,12 @@ function sanitizeBrandsError(err: unknown): string {
 export async function fetchBrands(): Promise<ApiBrandItem[]> {
   try {
     const response =
-      await axiosInstance.get<BrandsApiEnvelope | ApiBrandItem[]>("/brands");
+      await axiosInstance.get<BrandsApiEnvelope | ApiBrandItem[]>("/brands", {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+          Pragma: "no-cache",
+        },
+      });
     const payload = response.data;
 
     if (Array.isArray(payload)) {

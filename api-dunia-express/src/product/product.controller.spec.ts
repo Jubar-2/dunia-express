@@ -15,16 +15,18 @@ describe('ProductController', () => {
   let service: ProductService;
 
   const mockProduct = {
-    id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    id: 1,
     userId: '91f9d835-4caa-4d1d-bfb0-630a4af08530',
     title: 'Test Product',
     slug: 'test-product',
     description: 'A test product description',
     regularPrice: '100.00',
     offerPrice: '80.00',
+    featured: false,
     status: 'ACTIVE' as const,
     productType: 'PHYSICAL' as const,
     brandId: null,
+    productTypeId: null,
     metaTitle: null,
     metaDescription: null,
     metaKeywords: null,
@@ -60,7 +62,14 @@ describe('ProductController', () => {
     it('should call productService.findAll with query', async () => {
       vi.mocked(service.findAll).mockResolvedValue({
         items: [mockProduct],
-        meta: { total: 1, page: 1, limit: 10, totalPages: 1 },
+        meta: {
+          total: 1,
+          page: 1,
+          limit: 10,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPreviousPage: false,
+        },
       });
 
       const result = await controller.findAll({ page: 1, limit: 10 });
@@ -73,9 +82,11 @@ describe('ProductController', () => {
     it('should call productService.findByIdOrSlug', async () => {
       vi.mocked(service.findByIdOrSlug).mockResolvedValue(mockProduct);
 
-      const result = await controller.findOne(mockProduct.id);
+      const result = await controller.findOne(String(mockProduct.id));
       expect(result).toEqual(mockProduct);
-      expect(service.findByIdOrSlug).toHaveBeenCalledWith(mockProduct.id);
+      expect(service.findByIdOrSlug).toHaveBeenCalledWith(
+        String(mockProduct.id),
+      );
     });
   });
 

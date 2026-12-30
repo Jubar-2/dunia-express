@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -11,6 +12,7 @@ import {
   type CategoryTreeItem,
   type PaginatedCategoriesResult,
 } from './categories.repository.js';
+import { RedisService } from '../redis/redis.service.js';
 import type { NewCategory } from '../database/schema/index.js';
 import {
   CreateCategoryDto,
@@ -18,63 +20,167 @@ import {
   QueryCategoryDto,
 } from './dto/index.js';
 
+export const CATEGORIES_CACHE_KEY = 'categories';
+export const CATEGORIES_CACHE_TTL_SECONDS = 15 * 24 * 60 * 60; // 1296000 (15 days)
+
+function buildQuerySuffix(query?: QueryCategoryDto): string {
+  if (!query) return '';
+  const entries = Object.entries(query)
+    .filter(([, value]) => value !== undefined && value !== '')
+    .sort(([a], [b]) => a.localeCompare(b));
+  if (entries.length === 0) return '';
+  return entries.map(([k, v]) => `${k}=${String(v)}`).join('&');
+}
+
 @Injectable()
 export class CategoriesService {
-  constructor(private readonly categoryRepository: CategoriesRepository) {}
+  private readonly logger = new Logger(CategoriesService.name);
+  private readonly trackedCacheKeys = new Set<string>();
+  private readonly inFlight = new Map<string, Promise<unknown>>();
+  private cacheVersion = 0;
+
+  constructor(
+    private readonly categoryRepository: CategoriesRepository,
+    private readonly redisService: RedisService,
+  ) {}
+
+  private async getOrSetCache<T>(
+    cacheKey: string,
+    fetcher: () => Promise<T>,
+  ): Promise<T> {
+    const cached = await this.redisService.get(cacheKey);
+    if (cached !== null) {
+      try {
+        return JSON.parse(cached) as T;
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn(
+          `Failed to parse Redis cache for "${cacheKey}" (${message}); deleting and refetching.`,
+        );
+        await this.redisService.del(cacheKey);
+      }
+    }
+
+    const existingInFlight = this.inFlight.get(cacheKey);
+    if (existingInFlight) {
+      return existingInFlight as Promise<T>;
+    }
+
+    const requestVersion = this.cacheVersion;
+    const fetchPromise = (async (): Promise<T> => {
+      const data = await fetcher();
+      if (requestVersion === this.cacheVersion) {
+        const stored = await this.redisService.set(
+          cacheKey,
+          JSON.stringify(data),
+          CATEGORIES_CACHE_TTL_SECONDS,
+        );
+        if (stored && cacheKey !== CATEGORIES_CACHE_KEY) {
+          this.trackedCacheKeys.add(cacheKey);
+        }
+      }
+      return data;
+    })();
+
+    this.inFlight.set(cacheKey, fetchPromise);
+    try {
+      return await fetchPromise;
+    } finally {
+      if (this.inFlight.get(cacheKey) === fetchPromise) {
+        this.inFlight.delete(cacheKey);
+      }
+    }
+  }
+
+  private async invalidateCategoriesCache(): Promise<void> {
+    this.cacheVersion += 1;
+    this.inFlight.clear();
+
+    const keysToDelete = [CATEGORIES_CACHE_KEY, ...this.trackedCacheKeys];
+    this.trackedCacheKeys.clear();
+
+    await this.redisService.del(...keysToDelete);
+    if (typeof this.redisService.delByPattern === 'function') {
+      await this.redisService.delByPattern(`${CATEGORIES_CACHE_KEY}:*`);
+    }
+  }
 
   async findAll(
     query?: QueryCategoryDto,
   ): Promise<CategoryListItem[] | PaginatedCategoriesResult> {
-    if (query?.page !== undefined || query?.limit !== undefined) {
-      return this.categoryRepository.findPaginatedCategories(query);
-    }
-    return this.categoryRepository.findAllCategories(query);
+    const suffix = buildQuerySuffix(query);
+    const cacheKey = suffix
+      ? `${CATEGORIES_CACHE_KEY}:list:${suffix}`
+      : CATEGORIES_CACHE_KEY;
+
+    return this.getOrSetCache<CategoryListItem[] | PaginatedCategoriesResult>(
+      cacheKey,
+      () => {
+        if (query?.page !== undefined || query?.limit !== undefined) {
+          return this.categoryRepository.findPaginatedCategories(query);
+        }
+        return this.categoryRepository.findAllCategories(query);
+      },
+    );
   }
 
   async findOptions(search?: string): Promise<CategoryOptionItem[]> {
-    return this.categoryRepository.findCategoryOptions(search);
+    const normalizedSearch = search?.trim().toLowerCase() || 'all';
+    const cacheKey = `${CATEGORIES_CACHE_KEY}:options:${normalizedSearch}`;
+    return this.getOrSetCache(cacheKey, () =>
+      this.categoryRepository.findCategoryOptions(search),
+    );
   }
 
   async findTree(): Promise<CategoryTreeItem[]> {
-    const allCategories = await this.categoryRepository.findAllCategories();
+    const cacheKey = `${CATEGORIES_CACHE_KEY}:tree`;
+    return this.getOrSetCache(cacheKey, async () => {
+      const allCategories = await this.categoryRepository.findAllCategories();
 
-    const categoryMap = new Map<string, CategoryTreeItem>();
-    for (const cat of allCategories) {
-      categoryMap.set(cat.id, {
-        ...cat,
-        children: [],
-      });
-    }
-
-    const roots: CategoryTreeItem[] = [];
-
-    for (const cat of allCategories) {
-      const item = categoryMap.get(cat.id)!;
-      if (cat.parentId && categoryMap.has(cat.parentId)) {
-        const parent = categoryMap.get(cat.parentId)!;
-        parent.children.push(item);
-      } else {
-        roots.push(item);
+      const categoryMap = new Map<string, CategoryTreeItem>();
+      for (const cat of allCategories) {
+        categoryMap.set(cat.id, {
+          ...cat,
+          children: [],
+        });
       }
-    }
 
-    return roots;
+      const roots: CategoryTreeItem[] = [];
+
+      for (const cat of allCategories) {
+        const item = categoryMap.get(cat.id)!;
+        if (cat.parentId && categoryMap.has(cat.parentId)) {
+          const parent = categoryMap.get(cat.parentId)!;
+          parent.children.push(item);
+        } else {
+          roots.push(item);
+        }
+      }
+
+      return roots;
+    });
   }
 
   async findById(id: string): Promise<CategoryListItem> {
-    const category = await this.categoryRepository.findCategoryById(id);
-    if (!category) {
-      throw new NotFoundException(`Category with ID '${id}' not found`);
-    }
-    return category;
+    const cacheKey = `${CATEGORIES_CACHE_KEY}:detail:${id}`;
+    return this.getOrSetCache(cacheKey, async () => {
+      const category = await this.categoryRepository.findCategoryById(id);
+      if (!category) {
+        throw new NotFoundException(`Category with ID '${id}' not found`);
+      }
+      return category;
+    });
   }
 
   async findChildren(id: string): Promise<CategoryListItem[]> {
-    const parent = await this.categoryRepository.findCategoryById(id);
-    if (!parent) {
-      throw new NotFoundException(`Category with ID '${id}' not found`);
-    }
-    return this.categoryRepository.findCategoriesByParentId(id);
+    const cacheKey = `${CATEGORIES_CACHE_KEY}:children:${id}`;
+    return this.getOrSetCache(cacheKey, async () => {
+      const parent = await this.categoryRepository.findCategoryById(id);
+      if (!parent) {
+        throw new NotFoundException(`Category with ID '${id}' not found`);
+      }
+      return this.categoryRepository.findCategoriesByParentId(id);
+    });
   }
 
   async create(dto: CreateCategoryDto): Promise<CategoryListItem> {
@@ -115,7 +221,9 @@ export class CategoriesService {
       metaKeywords: dto.metaKeywords?.trim() || null,
     };
 
-    return this.categoryRepository.createCategory(categoryData);
+    const created = await this.categoryRepository.createCategory(categoryData);
+    await this.invalidateCategoriesCache();
+    return created;
   }
 
   async update(
@@ -199,6 +307,7 @@ export class CategoriesService {
       throw new NotFoundException(`Category with ID '${id}' not found`);
     }
 
+    await this.invalidateCategoriesCache();
     return updated;
   }
 
@@ -221,6 +330,7 @@ export class CategoriesService {
     }
 
     await this.categoryRepository.deleteCategory(id);
+    await this.invalidateCategoriesCache();
     return {
       id,
       message: 'Category deleted successfully',

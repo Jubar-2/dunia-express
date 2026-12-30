@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   IsEnum,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -75,6 +76,39 @@ export class QueryProductDto {
   @IsOptional()
   @IsUUID('4')
   categoryId?: string;
+
+  @ApiPropertyOptional({
+    example: 1,
+    minimum: 1,
+    description: 'Filter by product type ID',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  productTypeId?: number;
+
+  @ApiPropertyOptional({
+    example: 5000,
+    minimum: 0,
+    description: 'Minimum product variant regular price',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  minPrice?: number;
+
+  @ApiPropertyOptional({
+    example: 50000,
+    minimum: 0,
+    description: 'Maximum product variant regular price',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  maxPrice?: number;
 
   @ApiPropertyOptional({
     example: 'createdAt',

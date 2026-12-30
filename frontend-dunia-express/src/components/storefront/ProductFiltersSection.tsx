@@ -1,31 +1,41 @@
-import {
-  HydrationBoundary,
-  QueryClient,
-  dehydrate,
-} from "@tanstack/react-query";
-import { fetchBrands } from "@/lib/brands.api";
-import { fetchCategories } from "@/lib/categories.api";
+import { connection } from "next/server";
+import { fetchBrands, type ApiBrandItem } from "@/lib/brands.api";
+import { fetchCategories, type ApiCategoryItem } from "@/lib/categories.api";
 import { ProductFiltersSidebar } from "./ProductFiltersSidebar";
 
 export async function ProductFiltersSection() {
-  const queryClient = new QueryClient();
+  // Force dynamic per-request SSR so backend Redis is the single caching layer
+  await connection();
 
-  await Promise.all([
-    queryClient.prefetchQuery({
-      queryKey: ["shop-categories"],
-      queryFn: fetchCategories,
-      staleTime: 5 * 60 * 1000,
-    }),
-    queryClient.prefetchQuery({
-      queryKey: ["shop-brands"],
-      queryFn: fetchBrands,
-      staleTime: 5 * 60 * 1000,
-    }),
+  const [categoriesResult, brandsResult] = await Promise.allSettled([
+    fetchCategories(),
+    fetchBrands(),
   ]);
 
+  const categories: ApiCategoryItem[] =
+    categoriesResult.status === "fulfilled" ? categoriesResult.value : [];
+  const categoriesError =
+    categoriesResult.status === "rejected"
+      ? categoriesResult.reason instanceof Error
+        ? categoriesResult.reason.message
+        : "Failed to load categories."
+      : null;
+
+  const brands: ApiBrandItem[] =
+    brandsResult.status === "fulfilled" ? brandsResult.value : [];
+  const brandsError =
+    brandsResult.status === "rejected"
+      ? brandsResult.reason instanceof Error
+        ? brandsResult.reason.message
+        : "Failed to load brands."
+      : null;
+
   return (
-    <HydrationBoundary state={dehydrate(queryClient)}>
-      <ProductFiltersSidebar />
-    </HydrationBoundary>
+    <ProductFiltersSidebar
+      categories={categories}
+      categoriesError={categoriesError}
+      brands={brands}
+      brandsError={brandsError}
+    />
   );
 }

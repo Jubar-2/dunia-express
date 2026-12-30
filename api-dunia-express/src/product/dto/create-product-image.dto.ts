@@ -6,7 +6,6 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  IsUUID,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -55,13 +54,15 @@ export class CreateProductImageDto {
   position?: number;
 
   @ApiPropertyOptional({
-    example: 'd9b2d63d-a233-40e8-b80c-0d32bb398322',
-    description: 'Optional associated variant UUID',
+    example: 1,
+    description: 'Optional associated variant ID',
   })
   @Transform(({ value }) =>
     typeof value === 'string' && value.trim() === '' ? undefined : value,
   )
   @IsOptional()
-  @IsUUID()
-  variantId?: string;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  variantId?: number;
 }

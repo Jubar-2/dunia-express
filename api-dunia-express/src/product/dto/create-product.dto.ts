@@ -2,7 +2,9 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -117,6 +119,15 @@ export class CreateProductDto {
   sku?: string | null;
 
   @ApiPropertyOptional({
+    example: false,
+    description: 'Mark product as featured on the storefront',
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  featured?: boolean;
+
+  @ApiPropertyOptional({
     enum: PRODUCT_STATUS_VALUES,
     default: 'DRAFT',
     description: 'Publication status',
@@ -126,6 +137,21 @@ export class CreateProductDto {
     message: `Status must be one of: ${PRODUCT_STATUS_VALUES.join(', ')}`,
   })
   status?: ProductStatusValue = 'DRAFT';
+
+  @ApiPropertyOptional({
+    example: 1,
+    description: 'Optional product type ID referencing product_types.id',
+    minimum: 1,
+  })
+  @Transform(({ value }) => {
+    if (value === '' || value === undefined) return undefined;
+    if (value === null) return null;
+    return Number(value);
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  productTypeId?: number | null;
 
   @ApiPropertyOptional({
     enum: PRODUCT_TYPE_VALUES,

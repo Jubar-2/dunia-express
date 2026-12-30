@@ -160,18 +160,18 @@ export function CategoriesSection() {
   return (
     <section
       aria-label="Categories"
-      className="box-border w-full bg-white pb-[24px] pt-[24px] antialiased"
+      className="box-border w-full bg-white pb-6 pt-6 antialiased"
       style={{ transform: "translateZ(0)" }}
     >
       {/* Heading row */}
-      <div className="mb-[24px] flex items-center justify-between px-[20px]">
+      <div className="mb-6 flex items-center justify-between px-5">
         <div>
           <h2 className="text-[28px] font-bold leading-[1.15] tracking-[-0.01em] text-black">
-            Categories
+            Collections
           </h2>
           <div
             aria-hidden="true"
-            className="mt-[10px] h-[3px] w-[76px] rounded-full bg-[#fc0e0e]"
+            className="mt-2.5 h-0.75 w-19 rounded-full bg-[#fc0e0e]"
           />
         </div>
 
@@ -179,7 +179,7 @@ export function CategoriesSection() {
         <div
           role="group"
           aria-label="Category pages"
-          className="inline-flex h-[26px] items-center gap-[2px] rounded-full border border-[#d9d9d9] bg-white px-[5px]"
+          className="inline-flex h-6.5 items-center gap-0.5 rounded-full border border-[#d9d9d9] bg-white px-[5px]"
         >
           <button
             type="button"

@@ -4,15 +4,21 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BrandsService } from './brands.service.js';
+import {
+  BRANDS_CACHE_KEY,
+  BRANDS_CACHE_TTL_SECONDS,
+  BrandsService,
+} from './brands.service.js';
 import {
   BrandsRepository,
   type BrandListItem,
 } from './brands.repository.js';
+import { RedisService } from '../redis/redis.service.js';
 
 describe('BrandsService', () => {
   let service: BrandsService;
   let repository: BrandsRepository;
+  let redisService: RedisService;
 
   const mockBrand: BrandListItem = {
     id: '11111111-1111-4111-8111-111111111111',
@@ -37,7 +43,82 @@ describe('BrandsService', () => {
       deleteBrand: vi.fn(),
     } as unknown as BrandsRepository;
 
-    service = new BrandsService(repository);
+    redisService = {
+      get: vi.fn().mockResolvedValue(null),
+      set: vi.fn().mockResolvedValue(true),
+      del: vi.fn().mockResolvedValue(1),
+      delByPattern: vi.fn().mockResolvedValue(0),
+      ttl: vi.fn().mockResolvedValue(BRANDS_CACHE_TTL_SECONDS),
+    } as unknown as RedisService;
+
+    service = new BrandsService(repository, redisService);
+  });
+
+  describe('Redis caching (15-day TTL)', () => {
+    it('caches findAll under "brands" key for 15 days and returns cached value on hit', async () => {
+      const paginated = {
+        items: [mockBrand],
+        meta: { total: 1, page: 1, limit: 10, totalPages: 1 },
+      };
+      vi.mocked(repository.findAllBrands).mockResolvedValue(paginated);
+
+      const first = await service.findAll();
+      expect(first).toEqual(paginated);
+      expect(redisService.set).toHaveBeenCalledWith(
+        BRANDS_CACHE_KEY,
+        JSON.stringify(paginated),
+        1_296_000,
+      );
+
+      vi.mocked(repository.findAllBrands).mockClear();
+      vi.mocked(redisService.get).mockResolvedValue(JSON.stringify(paginated));
+
+      const second = await service.findAll();
+      expect(second).toEqual(JSON.parse(JSON.stringify(paginated)));
+      expect(repository.findAllBrands).not.toHaveBeenCalled();
+    });
+
+    it('invalidates brands cache after create, update, and delete', async () => {
+      vi.mocked(repository.createBrand).mockResolvedValue(mockBrand);
+      vi.mocked(repository.findBrandById).mockResolvedValue(mockBrand);
+      vi.mocked(repository.updateBrand).mockResolvedValue(mockBrand);
+      vi.mocked(repository.deleteBrand).mockResolvedValue(true);
+
+      await service.create({ name: 'Apple' });
+      expect(redisService.del).toHaveBeenCalledWith(BRANDS_CACHE_KEY);
+      expect(redisService.delByPattern).toHaveBeenCalledWith(
+        `${BRANDS_CACHE_KEY}:*`,
+      );
+
+      vi.mocked(redisService.del).mockClear();
+      vi.mocked(redisService.delByPattern).mockClear();
+      await service.update(mockBrand.id, { status: 'inactive' });
+      expect(redisService.del).toHaveBeenCalledWith(BRANDS_CACHE_KEY);
+      expect(redisService.delByPattern).toHaveBeenCalledWith(
+        `${BRANDS_CACHE_KEY}:*`,
+      );
+
+      vi.mocked(redisService.del).mockClear();
+      vi.mocked(redisService.delByPattern).mockClear();
+      await service.delete(mockBrand.id);
+      expect(redisService.del).toHaveBeenCalledWith(BRANDS_CACHE_KEY);
+      expect(redisService.delByPattern).toHaveBeenCalledWith(
+        `${BRANDS_CACHE_KEY}:*`,
+      );
+    });
+
+    it('does not invalidate brands cache when delete is blocked', async () => {
+      vi.mocked(repository.findBrandById).mockResolvedValue({
+        ...mockBrand,
+        productsCount: 2,
+      });
+
+      await expect(service.delete(mockBrand.id)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(redisService.del).not.toHaveBeenCalled();
+      expect(redisService.delByPattern).not.toHaveBeenCalled();
+    });
   });
 
   describe('findAll', () => {

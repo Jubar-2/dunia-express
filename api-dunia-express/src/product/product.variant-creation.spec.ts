@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ProductService } from './product.service.js';
 import type { ProductRepository } from './product.repository.js';
+import type { RedisService } from '../redis/redis.service.js';
 
 describe('ProductService - Variant-Centric Creation', () => {
   let service: ProductService;
@@ -21,7 +22,16 @@ describe('ProductService - Variant-Centric Creation', () => {
         images: [],
       })),
     };
-    service = new ProductService(repository as unknown as ProductRepository);
+    const redisService = {
+      get: vi.fn().mockResolvedValue(null),
+      set: vi.fn().mockResolvedValue(true),
+      del: vi.fn().mockResolvedValue(1),
+      ttl: vi.fn().mockResolvedValue(300),
+    } as unknown as RedisService;
+    service = new ProductService(
+      repository as unknown as ProductRepository,
+      redisService,
+    );
   });
 
   it('Test A: creates one default variant when no variants are provided', async () => {

@@ -19,6 +19,20 @@ export const axiosInstance = axios.create({
   },
 });
 
+// Read API_INTERNAL_URL at request time on the server so Docker runtime env vars
+// are always respected even if this module is evaluated before env injection.
+axiosInstance.interceptors.request.use((config) => {
+  if (typeof window === "undefined") {
+    const runtimeInternalUrl = (
+      process.env.API_INTERNAL_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      "http://localhost:3000/api"
+    ).replace(/\/+$/, "");
+    config.baseURL = runtimeInternalUrl;
+  }
+  return config;
+});
+
 export function resolveApiMediaUrl(url: string | null | undefined): string {
   if (!url) return "";
   const trimmed = url.trim();

@@ -17,6 +17,7 @@ import { CollectionModule } from './collection/collection.module.js';
 import { ConditionsModule } from './conditions/conditions.module.js';
 import { DiscountsModule } from './discounts/discounts.module.js';
 import { CustomerAuthModule } from './customer-auth/customer-auth.module.js';
+import { RedisModule } from './redis/redis.module.js';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { CustomerAuthModule } from './customer-auth/customer-auth.module.js';
       isGlobal: true,
       validate: validateEnv,
     }),
+    RedisModule,
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

@@ -19,6 +19,7 @@ import { productVariants } from './product-variants.schema.js';
 import { productImages } from './product-images.schema.js';
 import { collectionProducts } from './collection-products.schema.js';
 import { tag } from './tag.schema.js';
+import { review } from './review.schema.js';
 
 export const productStatusEnum = pgEnum('product_status', [
   'ACTIVE',
@@ -98,6 +99,7 @@ export const productsRelations = relations(products, ({ one, many }) => ({
   images: many(productImages),
   collectionProducts: many(collectionProducts),
   tags: many(tag),
+  reviews: many(review),
 }));
 
 export type Product = typeof products.$inferSelect;

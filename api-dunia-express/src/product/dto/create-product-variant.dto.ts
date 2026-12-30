@@ -49,8 +49,10 @@ export class ProductVariantUnitPriceDto {
 export class CreateProductVariantDto {
   @ApiPropertyOptional({ description: 'Existing variant ID for updates' })
   @IsOptional()
-  @IsUUID()
-  id?: string;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  id?: number;
 
   @ApiPropertyOptional({ description: 'Location receiving this variant inventory' })
   @IsOptional()
@@ -76,6 +78,19 @@ export class CreateProductVariantDto {
   @IsString()
   @MaxLength(100)
   sku?: string | null;
+
+  @ApiPropertyOptional({
+    example: '012345678905',
+    description: 'Barcode (ISBN, UPC, GTIN, etc.) for variant',
+    maxLength: 100,
+  })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() || null : value,
+  )
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  barcode?: string | null;
 
   @ApiProperty({
     example: 120.0,

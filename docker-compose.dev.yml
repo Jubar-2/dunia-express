@@ -7,8 +7,16 @@ services:
       - ./api-dunia-express:/app
       - /app/node_modules
     command: npm run start:dev
+    ports:
+      - "3000:3000"
     environment:
       - NODE_ENV=development
+      - FRONTEND_ORIGIN=http://localhost:3001
+      - REDIS_URL=redis://redis:6379/0
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=
+      - REDIS_DB=0
 
   frontend:
     build:
@@ -18,10 +26,27 @@ services:
       - ./frontend-dunia-express:/app
       - /app/node_modules
       - /app/.next
-    command: npx next dev --port 3000 --hostname 0.0.0.0
+    command: npx next dev 
+    ports:
+      - "3001:3001"
     environment:
       - NODE_ENV=development
+      - PORT=3001
       - WATCHPACK_POLLING=true
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:3000/api}
+      - API_INTERNAL_URL=${API_INTERNAL_URL:-http://api:3000/api}
+    depends_on:
+      - api
+
+  redis:
+    image: redis:8-alpine
+    container_name: dunia_express_redis
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+    - redis_data:/data
 
   # postgres:
   #   image: postgres:18.7
@@ -35,3 +60,6 @@ services:
   #     - "5432:5432"
   #   volumes:
   #     - postgres_data:/var/lib/postgresql
+
+volumes:
+  redis_data:

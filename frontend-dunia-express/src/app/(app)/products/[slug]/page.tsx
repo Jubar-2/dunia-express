@@ -194,13 +194,12 @@ export default function ProductDetailsPage({
     <div className="min-h-screen w-full bg-white">
       <Suspense
         fallback={
-          <div className="h-[75px] w-full bg-white shadow-[0px_4px_13px_0px_rgba(0,0,0,0.24)]" />
+          <div className="h-18.75 w-full bg-white shadow-[0px_4px_13px_0px_rgba(0,0,0,0.24)]" />
         }
-      >
-        <Header />
+      >        
       </Suspense>
       <main className="w-full" style={{ paddingTop: "16px" }}>
-        <Suspense fallback={<div className="min-h-[680px] w-full bg-white" />}>
+        <Suspense fallback={<div className="min-h-170 w-full bg-white" />}>
           <ProductContent params={params} />
         </Suspense>
       </main>
